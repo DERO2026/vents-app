@@ -25,6 +25,11 @@
 -- section 'checksum': MATCHES / DIFFERS / absent per function
 -- section 'precheck': READY / BLOCKED for each migration not yet applied
 -- Tested locally: scripts/local-pg-test/run-batch1-migration-state-check-verification.sh
+--
+-- PRODUCTION NOTE (2026-12-01): production took 0226 -> 0239 -> 0234 -> 0240
+-- (applied and verified; docs/repair-tracker.md). 0233 and 0238 are replaced
+-- there by 0239/0240 and will always show MISSING. That is expected: never
+-- apply 0233, 0238 or 0064 to production, whatever READY/BLOCKED says.
 
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '30s';

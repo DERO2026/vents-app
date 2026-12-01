@@ -2,6 +2,86 @@
 
 Source: the A–Z audit of `main` at `815ec94` (31 findings), plus the open items from the earlier lifecycle audit (OEL) and checkout audit (CF).
 
+## Production migrations applied 2026-12-01 (0220, 0226, 0239, 0234, 0240)
+
+**This section supersedes every older "not applied", "unknown" or "apply order" note about these five migrations below. All five are applied and verified. Do not run any of them again.**
+
+Each migration was applied once, by owner approval, through Supabase `apply_migration` on project VENTS (`slrtjxtzhowhwhebjprv`) only. The text applied was the file on `main` at `1ed7f0f`, with its SHA-256 checked immediately before applying. Each file now starts with a 13-line status block (comments only). `tail -n +14 <file> | sha256sum` gives back the applied hash, and the bytes after the block are unchanged.
+
+| Order | Migration | Migration history (version name) | Applied text SHA-256 | Approval / backup |
+|---|---|---|---|---|
+| 1 | 0220 ticket payment integrity (C1) | `20261201151749 0220_ticket_payment_integrity` | `14f1538a7fc4772bad488b930479ade123aa2d7fa5ed08531c426e38d9b8010a` | Owner approval for 0220 only; backup #50 (sha256 `dbc219e6ac9e095705d2161147bfab074d81ede4f93c0744b9c956c4af092d38`, 112/112 tables and rows, key fingerprint `35c0944c8d86325e`, restore drill passed on the owner's machine) |
+| 2 | 0226 payment exceptions (H1) | `20261201160430 0226_payment_exceptions` | `64cc9a46db4d997c2231eb4a1f797df59f20f60e4c60f320f55fbd462b6cb3b6` | Owner approval of the chain 0226 → 0239 → 0234 → 0240; backup #51 taken immediately before ([run 46678255589](https://github.com/DERO2026/vents-app/actions/runs/46678255589), sha256 `aac1e16191faed7f922e179a748d92014e7976bf51ab8530ff5e8e40c762d66c`, 112/112 tables and rows) |
+| 3 | 0239 transfer-fee payment safety (live baseline) | `20261201160644 0239_transfer_fee_payment_safety_live` | `10c0b39d0e04f0e5817a9d815f48303ca4bfe9f814470a5512bb00d26c442e7e` | same |
+| 4 | 0234 two-admin refund of payment exceptions | `20261201162425 0234_payment_exception_two_admin_refund` | `256dbcc608bd45b29fda36e55ecbfd9cf895bdb14f2d60ca6a92bd90802909de` | same |
+| 5 | 0240 transfer-fee refund outcome | `20261201162759 0240_transfer_fee_refund_outcome` | `bcd3b2373b06ae623d78a6b826091c438d2e80e1ac12582480d0e341f7f2d9a6` | same |
+
+No other migration was applied. **0064, 0233 and 0238 must never be applied to production:** 0239 and 0240 replace them, and their own prechecks refuse anyway.
+
+**Verification (read-only queries in `BEGIN … READ ONLY … ROLLBACK`, run right after each apply):**
+
+- **0220:**
+  - Precheck before applying: 8/8 anchors OK, no `[0220]` marker. After: all four functions ALREADY PATCHED, and exactly those four carry `[0220]`.
+  - Reversing 0220's patches in each live definition gives back the exact pre-apply fingerprint for all four functions. Owner, security mode, `search_path` and grants are unchanged.
+  - `generate_ticket_token` signs only active, paid tickets. `verify_entry_pass` and `manual_check_in` refuse `not_paid` before the duplicate check. `purchase_ticket` refuses priced tickets.
+  - All 114 tickets, the 2 historical unpaid tickets and the 24 scan-log rows are byte-identical to before.
+  - The gate behaviour was verified from the live definitions plus the local suite (142/142 with mutation test), not by calling the gate in production, since a rejected scan writes a scan-log row.
+- **0226:**
+  - `payment_exceptions` exists with 0 rows, RLS on and no policies. anon and authenticated have no access; project_admin has SELECT, INSERT and UPDATE, no DELETE.
+  - `payment_exceptions_open_idx` and the file's constraints are present.
+  - The 4 functions match the file (record `d90c9a74…`, mark `082375d7…`, list `9e7cb373…`, resolve `87be17ca…`), with the file's grants.
+  - The 0239 precheck reported 7/7 READY afterwards.
+- **0239:**
+  - All 6 functions match the file (prosrc md5): confirm `e329d351…`, initiate `a6b8bbda…`, owner `dc3c495c…`, record `21109f21…`, outcome `c6782250…`, immutability trigger `77970c04…`.
+  - Grants are preserved: initiate authenticated + project_admin; owner and confirm project_admin; record and outcome owner only.
+  - `ticket_transfer_fee_attempts` has 7 rows (every issued reference backfilled: 4 paid, 3 with no outcome). RLS is on with no policies, only project_admin can read, and the immutability trigger is enabled.
+  - The `ticket_transfers.fee_refund_*` columns were added and 0 transfers carry refund state. Indexes and the extended `payment_exceptions` constraints are present.
+  - `ticket_transfers` over its pre-0239 columns is byte-identical (25 rows).
+- **0234:**
+  - All 9 functions match the file. 13 refund columns; constraints `payment_exceptions_refund_amount_ck`, `_parties_ck` (approver ≠ requester), `_approved_ck` and `_refund_status_check`; unique index `payment_exceptions_refund_id_idx`.
+  - Grants:
+    - request, start, attach and revert: authenticated only, with role checks inside;
+    - the approval executor: owner only, so no client can call it;
+    - finalize and fail: project_admin only;
+    - list: authenticated + project_admin.
+  - The maker-checker patch is exactly one branch in `approve_admin_action` and one action type in `request_admin_action`. Removing it gives back both functions' exact pre-chain fingerprints (`4f989b45…`, `d15a1ff8…`), and their grants are unchanged.
+- **0240:** finalize `937f2aeb…` and fail `4057b995…` match. Each is the only overload, project_admin only, SECURITY DEFINER with an empty `search_path`.
+
+**Whole-chain check (before vs after, 15 tables fingerprinted):**
+- Byte-identical, with the same row counts:
+  - tickets (114), `ticket_transfers` pre-0239 columns (25), `pending_purchases` (46);
+  - organizer wallets (6), user wallets (20), organizer transactions (48);
+  - earnings holds (2), earnings recoveries (0);
+  - withdrawal requests (28), payout authorizations (2), service bookings (11);
+  - admin action requests (10), admin logs (409), notifications (439), scan log (24).
+- **No ticket, payment, wallet, earnings, withdrawal or payout record changed.** `payment_exceptions` has 0 rows, there are 0 refund requests, and 0 transfers carry refund state.
+- Only the five intended functions changed: approve/request_admin_action (0234) and confirm/initiate/owner transfer-fee functions (0239). Every ACL is unchanged.
+- Policies, read live afterwards:
+  - attendee fee 1.5% (multiplier 1.015);
+  - organizer commission 3.5% (35,000 kobo on 1,000,000);
+  - settlement 48 hours;
+  - payout PIN 10 digits;
+  - representative reward hold 7 days.
+  - Withdrawal and payout functions are unchanged, permissions included.
+- **No automatic refunds:**
+  - no pg_cron and no trigger on `payment_exceptions`;
+  - the only database caller of the approval executor is `approve_admin_action`;
+  - the only Paystack refund call is `api/wallet/refund-ticket.ts`, after `start_payment_exception_refund` confirms the approval.
+  - No refund was issued and no money moved.
+
+**Refund rule in production (owner decision, confirmed 2026-12-01, keep as is):**
+- Two different admins are required. The requester can be any admin or sub-admin. The approver must be a Super Admin who is not the requester, and the database enforces this in the executor and in `payment_exceptions_refund_parties_ck`.
+- After approval, a Super Admin sends the refund to Paystack exactly once.
+- It is **not** "two Super Admins", and there is no third-person rule. Do not add either.
+
+**Rollback:** `undo_0240` → `undo_0234` → `undo_0239` → `undo_0226` (reverse order only, each gated by `vents.rollback_confirm`), and `undo_0220` independently. Rollback is only on the owner's explicit decision.
+
+**Still open (not part of this batch):**
+- G-D5, the read-only review of the 2 historical unpaid tickets.
+- The Paystack lookups for the three `txf_` references.
+- 0227 and 0228 (username login).
+- 0224, 0225, 0223, 0229–0232 and 0235–0237.
+
 ## P0 incident: website username login (2026-11-27)
 
 - **Symptom:** "We couldn't verify your login right now. Please check your connection and try again." on getvents.com, for username logins only.
@@ -27,7 +107,7 @@ All queries below were owner-authorized, read-only, run in `BEGIN … READ ONLY 
 - **Applied:** 0201, 0202 (its trigger replaced by 0205), 0203, 0205, 0208, 0211, 0213.
   - The payout functions are byte-identical to a local replay of 0201–0214.
   - The fee functions are byte-identical to 0208.
-- **Missing:** 0064, 0220, 0224, 0225, 0226, 0227, 0228, 0233–0238.
+- **Missing (as of 2026-11-27):** 0064, 0220, 0224, 0225, 0226, 0227, 0228, 0233–0238. **Update 2026-12-01:** 0220, 0226, 0239, 0234 and 0240 are now applied and verified (section at the top). 0064, 0233 and 0238 stay unapplied for good.
 - **pg_cron:** not installed (1.6.4 available), so there are no cron jobs. 0203's hourly earnings job was never scheduled, and enabling pg_cron (0224) schedules only 0224's own two jobs.
 
 **Confirmed policy values (live):**
@@ -51,7 +131,7 @@ All queries below were owner-authorized, read-only, run in `BEGIN … READ ONLY 
   - *Replaced references:* initiate overwrote `fee_payment_ref`, so a Paystack export of all `txf_` successes must be compared with the 4 paid references above.
   - *Overpayments:* the amount was never stored, so they're visible only in Paystack.
 
-**Migration 0239** (`0239_transfer_fee_payment_safety_live.sql`, NOT applied).
+**Migration 0239** (`0239_transfer_fee_payment_safety_live.sql`). **Applied and verified 2026-12-01** (`20261201160644`); do not run again.
 - **What it replaces:** 0064 + 0233 + 0238 for production. Do not apply those as written.
 - **Live baseline:** it is fingerprinted to the live `confirm_transfer_fee_payment` (`5baaac00…`) and 0043's initiate/owner functions, keeps the live order and the `<` rule, and records every payment that bought nothing or too much.
   - Recording: one payment exception per Paystack reference, idempotent.
@@ -61,9 +141,9 @@ All queries below were owner-authorized, read-only, run in `BEGIN … READ ONLY 
 - **Refunds:** none automatic. They go through 0234 (two different administrators, the second a Super Admin; capped at the recorded amount, so the excess only for an overpayment; sent to Paystack once).
 - **Live gap closed:** a NULL amount completes a transfer on the live function. 0239 refuses it. Unreachable from the app, but real at the database level.
 
-**Migration 0240:** 0238's reviewed refund-outcome bodies, byte for byte, applied after 0234.
+**Migration 0240:** 0238's reviewed refund-outcome bodies, byte for byte, applied after 0234. **Applied and verified 2026-12-01** (`20261201162759`).
 
-**Correction to the earlier order:** 0234 requires `payment_exceptions.transfer_id`, which only 0233 created, so "0226 → 0234" would fail. Order: **0226 → 0239 → 0234 → 0240**.
+**Correction to the earlier order:** 0234 requires `payment_exceptions.transfer_id`, which only 0233 created, so "0226 → 0234" would fail. Order: **0226 → 0239 → 0234 → 0240**. Applied in that order on 2026-12-01 (section at the top).
 
 **Tests and tooling:**
 - `run-transfer-fee-live-0239-verification.sh` (95 checks):
@@ -72,7 +152,7 @@ All queries below were owner-authorized, read-only, run in `BEGIN … READ ONLY 
   - covers two-admin refunds and undo that restores the live functions byte for byte and never deletes records.
 - Read-only precheck: `scripts/ops/0239-precheck.sql`. `undo_0234` now also refuses while 0240 is applied.
 
-**0220 (P0, unpaid tickets admitted):** still not applied.
+**0220 (P0, unpaid tickets admitted):** **applied and verified 2026-12-01** (`20261201151749`; section at the top). The notes below describe the pre-apply review.
 - **No code-only mitigation:** `verify_entry_pass` checks a ticket in atomically, so the scanner can't intercept it.
 - **Precheck:** `scripts/ops/0220-precheck.sql` is read-only and generated from 0220's own text anchors (`run-0220-precheck-verification.sh`, 19 checks). It predicts whether 0220 would patch or refuse production's functions. It needs approval to run.
 - **Suites:** 0220 suite 142/142; its mutation test shows exactly the 18 `[0220]` checks fail without it.
@@ -144,13 +224,13 @@ This is audit finding **H4**, now observed live.
   - Owed refunds that never started are backfilled into the queue.
 - **Production readiness:**
   - read-only state check: `scripts/ops/batch1-migration-state-check.sql` (tested, 35 checks; not yet run on production);
-  - windows: W1 0226 if missing; W2 0233 → 0234 → 0238 together; W3 0235–0237;
+  - windows (original plan, superseded): W1 0226 and W2 are done as 0226 → 0239 → 0234 → 0240 (2026-12-01). **Do not apply 0233 or 0238.** W3 0235–0237 is still open;
   - reverse-order-only undo guards;
   - backup steps in `docs/batch1-financial-security.md` §1–§5.
 
 Full detail, prechecks and the approval request: `docs/batch1-financial-security.md`.
 
-- **Code merged and deployed with the web app. Migrations 0233–0237 are NOT applied to production.** Until they are, AZ-08, AZ-10, AZ-32, AZ-16 and AZ-33 are fixed in code only.
+- **Code merged and deployed with the web app.** Status 2026-12-01: AZ-08 and AZ-10 are live through **0239 + 0234 + 0240** (applied and verified; section at the top). **0233 and 0238 are never applied in production** (replaced by 0239/0240). 0235–0237 are not applied, so AZ-32, AZ-16 and AZ-33 are still fixed in code only.
 - **AZ-09 correction:** the payout-reject race is already closed in production's function (atomic claim, captured 2026-10-30). The audit compared against the older 0124 body. A concurrency suite with a mutation check proves it; no migration is needed. 0187 must still never be applied.
 - **Local suites:**
   - reject concurrency: 43/43
@@ -168,7 +248,7 @@ Supersedes the "Verified state" section below, which describes `main` at `866320
 - **Branch consolidation (patch content compared with `main`):** nothing completed is left off `main`.
   - Superseded by merged work: `claude/amazing-knuth-72smkr` (0220/0221 identical on main), `prep/f15-f16-f21-vc-pool-accounting` (0170 identical), `feat/centralize-promotion-pricing` (#30), `claude/admin-send-announcement` (0191 identical), `claude/awesome-pascal-adus2b` (0198 identical), `claude/hopeful-gates-dmxdkb` (`89b1ccd`), `claude/payout-incident-batch-d` (#84, ported and closed).
   - Kept off `main` on purpose: `claude/o4-cloud-rehearsal` and `claude/prod-visual-check` (throwaway rehearsals); `claude/project-thread-oesvkg` (speculative `exploreTab` change its own commit says has no visible effect; bug never reproduced).
-- **Production database:** migration state for 0180–0232 is still **unknown** (no production query made). Nothing has been applied since the records in the migration register.
+- **Production database:** migration state for 0180–0232 was still **unknown** at this point (no production query made). **Later:** the read-only check of 2026-11-27 established the state, and 0220, 0226, 0239, 0234 and 0240 were applied on 2026-12-01 (section at the top).
 - **Backups:** the scheduled backup has failed since 10 Nov (missing `BACKUP_ENCRYPTION_PASSPHRASE`). The last good artifact (run #22, 11 Nov) expires 2026-12-11.
 
 ### Registration pause (AZ-50)
@@ -199,14 +279,14 @@ Verified from the repository, GitHub and Vercel deployment records. **No product
 
 ### ⚠️ Production risk right now: code merged and deployed before its migrations
 
-The PRs required each migration to be applied **before** merging. All six merged within about 2 minutes and were deployed. Whether 0220 to 0229 are applied in production is **unknown** here (no production query was made). If they aren't:
+The PRs required each migration to be applied **before** merging. All six merged within about 2 minutes and were deployed. Whether 0220 to 0229 are applied in production was **unknown** at the time (no production query was made). **Update 2026-12-01:** 0220 and 0226 are applied and verified (section at the top). For the others, if they aren't applied:
 
 | Missing in production | Effect on the live app (`8663202`) |
 |---|---|
 | **0227** | **Username login on the website fails** ("We couldn't verify your login right now"): the web client calls `resolve_login_email`, and the failed-login status check calls `get_login_account_status`. Email login is unaffected. |
 | **0226** | A captured payment that can't become a ticket makes the signed webhook answer 500 (Paystack retries; nothing is lost once 0226 exists). Successful payments log a warning. Admin → Payouts → Payment exceptions shows an error. |
 | **0229** | Ticket-tier renames are as unsafe as before #127 (oversell, broken in-flight orders). The editor's `key` field is ignored harmlessly. |
-| 0220 | C1 remains open (unpaid tickets usable for entry). |
+| 0220 | ~~C1 remains open~~ **Closed: 0220 applied and verified 2026-12-01.** |
 | 0224 | "Publish as Coming Soon" fails (H4). **Confirmed missing, 27 Nov** (P0 above); the UI now hides the option. |
 | 0225 | The free-promotion hole remains (H3). |
 
@@ -288,13 +368,14 @@ Each gate needs its own explicit approval, recorded here, before anything behind
 
 | Gate | What must be approved | Status |
 |---|---|---|
-| G-0224, G-0225, G-0223, G-0220 | Applying each migration to production, in the apply order below | ⬜ Waiting |
-| G-0226 | Applying 0226, **before** merging #124 | ❗ #124 is merged and deployed; 0226 apply status unknown. |
+| G-0220 | Applying 0220 to production | ✅ Approved and applied 2026-12-01 (`20261201151749`), verified. Do not run again. |
+| G-0224, G-0225, G-0223 | Applying each migration to production, in the apply order below | ⬜ Waiting |
+| G-0226 | Applying 0226, **before** merging #124 | ✅ Applied and verified 2026-12-01 (`20261201160430`). Do not run again. |
 | G-0227 / G-0228 | 0227 before merging #125; 0228 straight after the web deploy (D7) | ❗ #125 is merged and deployed; **0227 apply status unknown**. Apply 0227 first (or confirm it is applied), then 0228. |
 | G-0229 | Applying 0229, before merging #127 | ❗ #127 is merged and deployed; 0229 apply status unknown. The N3 fix is a separate migration (0231, #131); 0229 itself is unchanged. Apply 0231 together with 0229 if approved. |
 | G-0230 / G-0231 / G-0232 | Merging #129 / #131 / #130, then applying each migration. **Apply each migration before its PR is merged** (lesson from N4). | ⬜ Waiting for review |
-| **G-D5** (mandatory, separate) | A **read-only production review** before any unpaid ticket is cancelled. It must show: (1) the exact qualifying ticket ids, each with its event, tier, owner and creation date; (2) counts per event and in total; (3) the capacity impact per event (sold, unpaid and remaining, before and after); (4) every **excluded** record and why: successful payments, payment attempts still open (`pending_purchases` or payment attempts), payments charged but not reconciled (an open `payment_exceptions` row, or a Paystack charge with no confirmed ticket), and anything ambiguous. Approving the review does **not** approve the cancellation: that needs a second approval of the exact list. | ⬜ Not started (needs 0220 applied first) |
-| G-D4 | Each refund of a payment exception: two separate admin approvals in the app (built in B3c) | ⬜ Not built. The #124 panel wording still tells a single admin to refund in Paystack, which conflicts with D4. |
+| **G-D5** (mandatory, separate) | A **read-only production review** before any unpaid ticket is cancelled. It must show: (1) the exact qualifying ticket ids, each with its event, tier, owner and creation date; (2) counts per event and in total; (3) the capacity impact per event (sold, unpaid and remaining, before and after); (4) every **excluded** record and why: successful payments, payment attempts still open (`pending_purchases` or payment attempts), payments charged but not reconciled (an open `payment_exceptions` row, or a Paystack charge with no confirmed ticket), and anything ambiguous. Approving the review does **not** approve the cancellation: that needs a second approval of the exact list. | ⬜ Not started (0220 is applied since 2026-12-01; this review needs its own approval) |
+| G-D4 | Each refund of a payment exception: two separate admin approvals in the app (built in B3c) | ✅ Live since 0234 (2026-12-01): any admin requests, a different Super Admin approves, then a Super Admin sends it to Paystack once. Each actual refund still needs the owner's go-ahead; none has been issued. |
 | G-D6 | The production schema dump for H6 | ⏸ Waiting on decision D6 |
 
 ## PRs and migrations affected by these decisions
@@ -315,7 +396,7 @@ Each gate needs its own explicit approval, recorded here, before anything behind
 
 | ID | Sev | Finding | Root cause | Batch | Fix | Tests | PR | Local | Main | Tests on main | Prod applied | Prod verified | Remaining risk |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| C1 | Critical | Unpaid tickets can be used for entry; inventory lock-up (OEL-01) | `purchase_ticket` (anon/auth) issues paid-tier tickets as `pending`+`active`; signing and check-in never read `payment_status` | B1 | 0220: `purchase_ticket` free tiers only; sign only `paid`; `verify_entry_pass` and `manual_check_in` refuse `not_paid`. Plus `undo_0220`. | 141-check local suite; mutation test (without 0220, exactly 18 checks fail); verbatim check; vitest guard (11) | #122 | ✅ | ✅ #122 `bae3858` | ✅ 141/141 + mutation; static 11 | ❓ 0220 not confirmed | ⬜ | D5: existing unpaid tickets, cancel only after gate G-D5. 0220 apply needs owner approval. |
+| C1 | Critical | Unpaid tickets can be used for entry; inventory lock-up (OEL-01) | `purchase_ticket` (anon/auth) issues paid-tier tickets as `pending`+`active`; signing and check-in never read `payment_status` | B1 | 0220: `purchase_ticket` free tiers only; sign only `paid`; `verify_entry_pass` and `manual_check_in` refuse `not_paid`. Plus `undo_0220`. | 141-check local suite; mutation test (without 0220, exactly 18 checks fail); verbatim check; vitest guard (11) | #122 | ✅ | ✅ #122 `bae3858` | ✅ 141/141 + mutation; static 11 | ✅ 0220 applied and verified 2026-12-01 (`20261201151749`) | ⬜ | D5: existing unpaid tickets, cancel only after gate G-D5. |
 | H1 | High | Captured payment with no ticket, refund or record (OEL-02) | Finalize failure only logged; verify/webhook return "not found" | B3 | 0226 `payment_exceptions` + record/close (server only, idempotent) + admin list/resolve; both payment paths record (provable ticket refs only); truthful buyer message; Admin → Payouts → Payment exceptions | 0226 local suite 59/59 + 3 mutations caught; webhook/verify behaviour tests 12; panel tests 7 | #124 | ✅ | ✅ #124 `7dc64e6` | ✅ 59/59 + 19 vitest | 🔶 API deployed; ❓ 0226 not confirmed | ⬜ | **D4 adjustment not done:** the panel still says "refund in Paystack, then record it here", which is single-admin. Two-admin refund (B3c) not built. |
 | H2 | High | Username → email lookup open to anyone | `resolve_username_to_email` is anon `SECURITY DEFINER` and returns the email | B4 | 0227 `resolve_login_email(username, password)` (email only with the right password, rate limited); client switched; 0228 revokes the old lookup | 0227+0228 local suite 57/57 + 3 mutations caught; static guard 10 | #125 | ✅ | ✅ #125 `2b51a0b` | ✅ 57/57 + 10 vitest | 🔶 web client deployed; ❓ 0227/0228 not confirmed | ⬜ | If 0227 is not applied, web username login is broken now. D7: 0228 immediately after 0227. Old native builds lose username login. |
 | H3 | High | Organizers can self-promote for free | 0008 write policies on `event_promotions` | — | 0225 (merged in #119/#120) | `promotionEligibility.security.test.ts`; local suite | #119, #120 | ✅ | ✅ #119/#120 | ✅ 0225 suite (in Coming Soon suite) | ❓ 0225 not confirmed | ⬜ | Existing rows left untouched by decision (D3). |
@@ -444,19 +525,19 @@ The fixes back each other up: with 0230 alone, the N3 in-checkout order is issue
 
 ## Migration register (0218–0232)
 
-Dependencies are taken from each file's SQL prechecks and from what it patches. **"Applied in production" is not inferred from merging:** only 0218 and 0219 have a recorded apply (2026-11-19). Stage A (2026-11-25, read-only) listed "0221 applied but unrecorded" only as an **assumption**. Because 0229 depends on 0221's function body, that must be confirmed before 0229.
+Dependencies are taken from each file's SQL prechecks and from what it patches. **"Applied in production" is not inferred from merging:** only 0218 and 0219 (2026-11-19) and 0220 and 0226 (2026-12-01) have a recorded apply. Stage A (2026-11-25, read-only) listed "0221 applied but unrecorded" only as an **assumption**. Because 0229 depends on 0221's function body, that must be confirmed before 0229.
 
 | # | Purpose | Depends on (from the SQL) | In `main` | Undo | Applied in production |
 |---|---|---|---|---|---|
 | 0218 | Event cancellation workflow | 0208 (`ticket_fee_buyer_charge_kobo`), `refund_ticket` | ✅ | ✅ | ✅ recorded 2026-11-19 |
 | 0219 | Cancellation safety fixes | 0218 | ✅ | ✅ | ✅ recorded 2026-11-19 |
-| 0220 | Ticket payment integrity (C1) | purchase/sign/check-in functions at their 0124/0024/0147 bodies (in-place anchors) | ✅ | ✅ (exact-reverse anchors) | ❓ not confirmed |
+| 0220 | Ticket payment integrity (C1) | purchase/sign/check-in functions at their 0124/0024/0147 bodies (in-place anchors) | ✅ | ✅ (exact-reverse anchors) | ✅ applied and verified 2026-12-01 (`20261201151749`) |
 | 0221 | Attendance visibility | md5-pinned function bodies | ✅ | ✅ | ❓ **assumed** applied but unrecorded (listed as an assumption, not a finding, in Stage A on 2026-11-25) |
 | 0222 | Announcements drafts/publish | — | ✅ | ✅ | 🔶 functions matched the repo (Stage A); history ❓ |
 | 0223 | Internal-test announcement audience | 0222 | ✅ | ✅ | ❓ |
 | 0224 | Coming Soon + scheduler | 0218; pg_cron available | ✅ | ✅ | ❓ |
 | 0225 | Promotion eligibility (H3) | 0218, `event_effective_end_at` (0051); md5 pins (#120) | ✅ | ✅ | ❓ |
-| 0226 | Payment exceptions (H1) | `pending_purchases`, `admin_logs.actor_role`, `is_admin`/`is_super_admin` | ✅ | ✅ | ❓ |
+| 0226 | Payment exceptions (H1) | `pending_purchases`, `admin_logs.actor_role`, `is_admin`/`is_super_admin` | ✅ | ✅ | ✅ applied and verified 2026-12-01 (`20261201160430`) |
 | 0227 | Auth lookup hardening | pgcrypto, `check_rate_limit`, `client_ip`; reclaim (0004) and check_user_exists (0027) bodies | ✅ | ✅ (refuses while 0228 is on) | ❓ |
 | 0228 | Revoke the old open lookups (D7) | **0227** (refuses without it) | ✅ | ✅ | ❓ |
 | 0229 | Ticket-tier rename (D2a) | **0221's** availability body; create/finalize anchors (verified to survive 0203/0208); purchase_ticket anchors (verified to survive 0220) | ✅ | ✅ (exact reverse; refuses while 0230 is applied, once #129 merges) | ❓ |
@@ -467,8 +548,8 @@ Dependencies are taken from each file's SQL prechecks and from what it patches. 
 **Required apply order** (each step needs its own approval; resolves the earlier conflicting notes):
 1. 0224 (needs 0218 and pg_cron) → 0225 (needs 0218)
 2. 0223 (needs 0222)
-3. 0220
-4. 0226
+3. ~~0220~~ done 2026-12-01, do not run again
+4. ~~0226~~ done 2026-12-01, do not run again
 5. **0227**, and confirm web username login works
 6. **0228** immediately after (D7)
 7. **0229** (needs 0221)
@@ -497,6 +578,6 @@ Dependencies are taken from each file's SQL prechecks and from what it patches. 
 | B10 | M12 and release safeguards | You (dashboard) |
 
 **Production migration apply order** (each one needs your approval; you or an approved session runs it):
-0224 → 0225 → 0223 → 0220 → 0226 (before merging #124) → 0227 (before merging #125) → 0228 (immediately after #125 is deployed, D7) → 0229 (before merging #127) → backfill migration history.
+0224 → 0225 → 0223 → ~~0220~~ (done 2026-12-01) → ~~0226~~ (done 2026-12-01) → 0227 (before merging #125) → 0228 (immediately after #125 is deployed, D7) → 0229 (before merging #127) → backfill migration history.
 After 0220: gate G-D5 (read-only review), then a separately approved cancellation.
 0224 goes before 0225 because 0225's eligibility rule treats `coming_soon` as not on sale; it is safe either way.

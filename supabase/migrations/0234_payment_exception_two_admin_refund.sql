@@ -1,3 +1,16 @@
+-- ===========================================================================
+-- PRODUCTION STATUS (VENTS): APPLIED AND VERIFIED on 2026-12-01.
+--   Migration history: 20261201162425 0234_payment_exception_two_admin_refund
+--   Applied text SHA-256: 256dbcc608bd45b29fda36e55ecbfd9cf895bdb14f2d60ca6a92bd90802909de
+--   (this file without this status block; check with
+--    `tail -n +14 <this file> | sha256sum`).
+--   Verification record: docs/repair-tracker.md, section
+--   "Production migrations applied 2026-12-01".
+--   DO NOT RUN THIS MIGRATION AGAIN.
+--   A second run is refused by its own precheck and changes nothing.
+--   Rollback only on the owner's explicit decision: supabase/rollback/undo_0234.sql.
+-- ===========================================================================
+
 -- 0234: two-admin refund of payments captured without a ticket (AZ-10, D4/P4).
 --
 -- Owner decision D4 (2026-11-26, reconfirmed 2026-11-27 as policy P4): every
