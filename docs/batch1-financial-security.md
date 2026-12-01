@@ -1,6 +1,14 @@
 # Batch 1: financial integrity and access hardening (2026-11-27)
 
-Code, tests and migrations are on `main`. **No migration below (0233–0238) has been applied to production.** Each one needs the owner's explicit approval, a fresh verified backup, and the read-only prechecks below. The web app deployed with this batch works with or without them (details per item).
+Code, tests and migrations are on `main`.
+
+**Production status (2026-12-01):**
+- AZ-08 and AZ-10 are **live** through **0226 → 0239 → 0234 → 0240**, applied and verified on 2026-12-01. The history versions are `20261201160430`, `20261201160644`, `20261201162425` and `20261201162759`. The full record is in `docs/repair-tracker.md`, section "Production migrations applied 2026-12-01". **Do not run any of them again.**
+- **0233 and 0238 are never applied to production.** 0239 and 0240 replace them on the live baseline, and their prechecks refuse there.
+- 0235–0237 (AZ-32, AZ-16, AZ-33) are **not applied**. Each needs the owner's explicit approval, a fresh verified backup and the prechecks below.
+- The refund rule in production, which the owner confirmed on 2026-12-01 should stay: two different admins. Any admin or sub-admin requests; a Super Admin who is not the requester approves. Not two Super Admins, and no third person.
+
+The sections below are the original pre-apply plan; where they mention 0233 or 0238 for production, they are superseded.
 
 Confirmed policies are unchanged:
 - Withdrawals: the Super Admin alone approves, with the 10-digit PIN (0213).
@@ -52,7 +60,7 @@ Owner steps. Nothing is pasted into chat, a terminal or a file in the repository
 
 ## 2. Production migration state: read-only check
 
-`scripts/ops/batch1-migration-state-check.sql`. **Not run against production. It needs your authorization.**
+`scripts/ops/batch1-migration-state-check.sql`. Run read-only against production on 2026-12-01 before the window. It needs your authorization each time. **After 2026-12-01 it reports 0233 and 0238 as MISSING. That is expected and permanent, not a prompt to apply them.**
 
 - **Read-only.** It runs in a `READ ONLY` transaction that is rolled back, with 30 s statement and 2 s lock timeouts. It reads only catalog metadata: functions, policies, constraints, privileges, and the migration-history names if that table exists. No table rows, no user data, no secrets. A write slipped into it is refused by PostgreSQL (tested).
 - **Reports, in one table:**
@@ -82,7 +90,9 @@ Owner steps. Nothing is pasted into chat, a terminal or a file in the repository
 
 **Unaffected by Batch 1:** withdrawals (0211–0213), fees (0208), settlement (0203), representative rewards (0201/0216/0217), and payout reject/cancel (0202). Never apply 0186 or 0187.
 
-## 4. Exact production plan (needs your explicit approval)
+## 4. Exact production plan (original, superseded for W1 and W2)
+
+**W1 and W2 are done**, as 0226 → 0239 → 0234 → 0240 on 2026-12-01. W2 as written below (0233 → 0234 → 0238) must **not** be run on production. Only W3 is still open.
 
 Each window: a fresh green backup (§1) → run the state check (§2) and confirm READY → apply the migration file exactly as in the repository → run the state check again and confirm APPLIED and MATCHES → smoke test.
 

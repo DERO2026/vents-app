@@ -1,3 +1,16 @@
+-- ===========================================================================
+-- PRODUCTION STATUS (VENTS): APPLIED AND VERIFIED on 2026-12-01.
+--   Migration history: 20261201151749 0220_ticket_payment_integrity
+--   Applied text SHA-256: 14f1538a7fc4772bad488b930479ade123aa2d7fa5ed08531c426e38d9b8010a
+--   (this file without this status block; check with
+--    `tail -n +14 <this file> | sha256sum`).
+--   Verification record: docs/repair-tracker.md, section
+--   "Production migrations applied 2026-12-01".
+--   DO NOT RUN THIS MIGRATION AGAIN.
+--   A second run only reports "already patched" and changes nothing.
+--   Rollback only on the owner's explicit decision: supabase/rollback/undo_0220.sql.
+-- ===========================================================================
+
 -- 0220: ticket payment integrity (OEL-01, P0). No ticket for a paid tier can
 -- be used for entry without a confirmed payment.
 --

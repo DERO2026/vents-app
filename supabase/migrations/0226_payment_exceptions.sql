@@ -1,3 +1,16 @@
+-- ===========================================================================
+-- PRODUCTION STATUS (VENTS): APPLIED AND VERIFIED on 2026-12-01.
+--   Migration history: 20261201160430 0226_payment_exceptions
+--   Applied text SHA-256: 64cc9a46db4d997c2231eb4a1f797df59f20f60e4c60f320f55fbd462b6cb3b6
+--   (this file without this status block; check with
+--    `tail -n +14 <this file> | sha256sum`).
+--   Verification record: docs/repair-tracker.md, section
+--   "Production migrations applied 2026-12-01".
+--   DO NOT RUN THIS MIGRATION AGAIN.
+--   A second run fails (payment_exceptions already exists) and changes nothing.
+--   Rollback only on the owner's explicit decision: supabase/rollback/undo_0226.sql.
+-- ===========================================================================
+
 -- 0226: payment exceptions (H1 / OEL-02, docs/repair-tracker.md).
 --
 -- Problem: a Paystack payment that is captured but cannot become a ticket

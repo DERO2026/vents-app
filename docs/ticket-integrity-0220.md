@@ -1,6 +1,6 @@
 # Ticket payment integrity (migration 0220, OEL-01)
 
-**Status:** implemented and verified locally on top of `main` (0221–0225 present). Not applied to production. Tracked as C1 in `docs/repair-tracker.md`.
+**Status:** **applied to production and verified on 2026-12-01** (migration history `20261201151749 0220_ticket_payment_integrity`, applied text SHA-256 `14f1538a7fc4772bad488b930479ade123aa2d7fa5ed08531c426e38d9b8010a`). Do not run it again. The verification record is in `docs/repair-tracker.md`, section "Production migrations applied 2026-12-01". Before that it was implemented and verified locally on top of `main` (0221–0225 present). Tracked as C1. The apply notes below are kept as the reviewed procedure.
 
 ## Defect
 Three repository functions, taken together, gave free entry to a paid event:
@@ -69,7 +69,7 @@ scripts/local-pg-test/run-ticket-integrity-mutation-test.sh     # with and witho
 
 **Static checks.** `src/lib/ticketPaymentIntegrity.security.test.ts` pins the 0220 text and the harness's fidelity rules: no simulated transfers, no wallet pre-finalize, the drift test, and the mutation comparison.
 
-**Apply 0220 in one transaction.** Applied in one transaction, a drift refusal rolls back every patch; the harness proves this. Applied statement by statement (`psql -f` without `-1`), the same refusal leaves the earlier functions patched. `undo_0220` cleans that partial state up, as the harness shows.
+**Apply 0220 in one transaction** (done this way on production on 2026-12-01; do not run it again). Applied in one transaction, a drift refusal rolls back every patch; the harness proves this. Applied statement by statement (`psql -f` without `-1`), the same refusal leaves the earlier functions patched. `undo_0220` cleans that partial state up, as the harness shows.
 
 **Existing behaviour, not changed by 0220.** A wallet payment refused for insufficient balance leaves its ticket created and `pending`. 0220 makes that ticket unusable until the same checkout is paid; paying it then confirms the same ticket, with no duplicate.
 

@@ -1,3 +1,16 @@
+-- ===========================================================================
+-- PRODUCTION STATUS (VENTS): APPLIED AND VERIFIED on 2026-12-01.
+--   Migration history: 20261201162759 0240_transfer_fee_refund_outcome
+--   Applied text SHA-256: bcd3b2373b06ae623d78a6b826091c438d2e80e1ac12582480d0e341f7f2d9a6
+--   (this file without this status block; check with
+--    `tail -n +14 <this file> | sha256sum`).
+--   Verification record: docs/repair-tracker.md, section
+--   "Production migrations applied 2026-12-01".
+--   DO NOT RUN THIS MIGRATION AGAIN.
+--   A second run is refused by its own precheck and changes nothing.
+--   Rollback only on the owner's explicit decision: supabase/rollback/undo_0240.sql.
+-- ===========================================================================
+
 -- 0240: a two-admin refund of a transfer fee also updates the transfer
 -- (owner decisions 2026-11-27). Runs after 0234 (two-admin refunds) and 0239
 -- (transfer-fee payments on the live baseline). Order: 0226 -> 0239 -> 0234

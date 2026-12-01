@@ -7,6 +7,11 @@
 --   BLOCKED it does not: 0239 would refuse (nothing would change)
 --
 -- Order: 0226 -> 0239 -> 0234 -> 0240.
+--
+-- STATUS: 0239 was applied and verified on production on 2026-12-01
+-- (20261201160644), with 0226, 0234 and 0240. Run now, this reports BLOCKED
+-- on the "not applied" rows. That is expected and means: do NOT apply 0239
+-- again. Record: docs/repair-tracker.md.
 -- Tested locally: scripts/local-pg-test/run-transfer-fee-live-0239-verification.sh
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '30s';

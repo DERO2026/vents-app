@@ -1,3 +1,16 @@
+-- ===========================================================================
+-- PRODUCTION STATUS (VENTS): APPLIED AND VERIFIED on 2026-12-01.
+--   Migration history: 20261201160644 0239_transfer_fee_payment_safety_live
+--   Applied text SHA-256: 10c0b39d0e04f0e5817a9d815f48303ca4bfe9f814470a5512bb00d26c442e7e
+--   (this file without this status block; check with
+--    `tail -n +14 <this file> | sha256sum`).
+--   Verification record: docs/repair-tracker.md, section
+--   "Production migrations applied 2026-12-01".
+--   DO NOT RUN THIS MIGRATION AGAIN.
+--   A second run is refused by its own precheck and changes nothing.
+--   Rollback only on the owner's explicit decision: supabase/rollback/undo_0239.sql.
+-- ===========================================================================
+
 -- 0239: ticket-transfer fee payments, rebased on the LIVE production function
 -- (owner decisions 2026-11-27). Replaces 0064 + 0233 + 0238 for production;
 -- none of those three is ever applied there.
