@@ -38,7 +38,8 @@ import { ServiceProviderSetupScreen } from '../src/app/components/ServiceProvide
 import { ServiceProviderVerificationScreen } from '../src/app/components/ServiceProviderVerificationScreen';
 import { SettingsScreen } from '../src/app/components/SettingsScreen';
 import { UserProfileScreen } from '../src/app/components/UserProfileScreen';
-import { CustomerWalletScreen } from '../src/app/components/CustomerWalletScreen';
+// CustomerWalletScreen was replaced by the unified wallet (54615e7).
+import { UnifiedWalletScreen } from '../src/app/components/wallet/UnifiedWalletScreen';
 import { ExploreScreen } from '../src/app/components/ExploreScreen';
 import { ReferralScreen } from '../src/app/components/ReferralScreen';
 import { PromotionsScreen } from '../src/app/components/PromotionsScreen';
@@ -462,7 +463,7 @@ const SCREENS: Record<string, () => JSX.Element> = {
     />
   ),
   'user-wallet': () => (
-    <CustomerWalletScreen currentUser={{ id: 'org-1', email: 'organizer@example.com' }} onBack={() => {}} />
+    <UnifiedWalletScreen currentUser={{ id: 'org-1', email: 'organizer@example.com' }} onBack={() => {}} />
   ),
   home: () => (
     <HomeScreen

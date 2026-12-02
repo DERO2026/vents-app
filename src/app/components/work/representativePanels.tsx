@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { settleMyEarnings } from '../../../lib/earningsSettlement';
 import { ventsColors } from '../../../lib/ventsDesignTokens';
 import {
   claimStateView, eligibilityReasonText, formatNaira, isBackendUnavailable, REWARD_STAGES, type ClaimStatus,
@@ -92,6 +93,9 @@ export function useRepresentativeData(userId: string | null | undefined): Repres
   const load = useCallback(async () => {
     if (!userId) return;
     const settle = <T,>(p: PromiseLike<T>) => Promise.resolve(p).then((v) => v, (e) => ({ data: null, error: e }));
+    // The dashboard's "Withdrawable" is read after matured holds are settled:
+    // the same figure as the Earnings tab (wallet batch W3).
+    await settleMyEarnings();
     const [rw, pf, pr] = await Promise.all([
       settle(supabase.rpc('get_my_representative_rewards' as any)),
       settle(supabase.rpc('get_my_representative_performance' as any)),

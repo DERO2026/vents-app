@@ -12,6 +12,9 @@ let rpcResult: Record<string, (p: any) => any> = {};
 let rpcGate: Promise<void> | null = null;
 
 let earningsRow: any = { balance_kobo: 990000 };
+// The summary card's Earnings figure comes from the embedded Earnings panel
+// (one source, after settlement). The mock reports what the real panel would.
+let earningsFails = false;
 vi.mock('../../../lib/supabase', () => ({
   supabase: {
     from: (table: string) => {
@@ -31,7 +34,15 @@ vi.mock('../../../lib/apiBase', () => ({ apiUrl: (p: string) => p }));
 vi.mock('../../../lib/paystack', () => ({ openPaystackPopup: vi.fn() }));
 vi.mock('../../../lib/sentry', () => ({ Sentry: { captureException: () => {} } }));
 vi.mock('../../../lib/vcBalanceCache', () => ({ getVcBalance: async () => ({ spendable: 1234, expired_this_call: 0 }) }));
-vi.mock('../WalletScreen', () => ({ WalletScreen: (p: any) => <div data-testid="earnings-body">EARNINGS {p.embedded ? 'embedded' : 'full'}</div> }));
+vi.mock('../WalletScreen', async () => {
+  const React = await import('react');
+  return { WalletScreen: (p: any) => {
+    React.useEffect(() => {
+      p.onEarningsChange?.(earningsFails ? { kind: 'error' } : { kind: 'ok', kobo: Number(earningsRow?.balance_kobo ?? 0) });
+    }, [p.refreshSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+    return <div data-testid="earnings-body" data-refresh={p.refreshSignal}>EARNINGS {p.embedded ? 'embedded' : 'full'}</div>;
+  } };
+});
 vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'data:image/png;base64,QR' } }));
 
 import { UnifiedWalletScreen } from './UnifiedWalletScreen';
@@ -69,7 +80,7 @@ async function render(props: any = {}) {
 }
 
 beforeEach(() => {
-  rpcCalls.length = 0; rpcGate = null;
+  rpcCalls.length = 0; rpcGate = null; earningsFails = false; earningsRow = { balance_kobo: 990000 };
   rpcResult = {
     get_my_wallet: () => ({ data: [{ balance_kobo: 750000 }], error: null }),
     get_my_wallet_transactions: () => ({ data: ROWS, error: null }),

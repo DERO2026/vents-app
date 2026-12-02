@@ -4,9 +4,7 @@
 // (vents_wallets/vc_transactions) -- this is a third, independent system:
 // a deposit-funded, spendable, NEVER-withdrawable NGN balance.
 
-import { supabase, getAuthToken } from './supabase';
-import { openPaystackPopup } from './paystack';
-import { apiUrl } from './apiBase';
+import { supabase } from './supabase';
 export { classifyWalletTransaction, type WalletTransactionKind } from './walletTransactionClassifier';
 
 export interface UserWalletTransaction {
@@ -53,70 +51,10 @@ export async function fetchMyWalletTransactions(limit = 50, offset = 0): Promise
   return (data || []).map(mapTransactionRow);
 }
 
-export interface DepositResult {
-  status: 'success' | 'error';
-  error?: string;
-  /** Only set for status === 'success' -- real Paystack reference + the
-   *  exact kobo amount actually charged, for the deposit confirmation
-   *  screen (handoff F2). */
-  reference?: string;
-  amountKobo?: number;
-}
-
-// Opens the Paystack popup for a wallet top-up and resolves once the
-// deposit has been server-verified (or definitively failed/cancelled).
-// Mirrors MyTicketsScreen.tsx's handleAcceptTransfer -- the same initiate
-// RPC -> Paystack popup -> ?action=verify -> resolve pattern already
-// proven for ticket-transfer fee payments, just for a deposit instead of
-// a fixed purchase price.
-export async function depositToWallet(email: string, amountKobo: number): Promise<DepositResult> {
-  const { data, error } = await supabase.rpc('initiate_wallet_deposit', { p_amount_kobo: amountKobo });
-  if (error) {
-    throw new Error(error.message);
-  }
-  const reference: string = data?.reference;
-  const chargeAmountKobo: number = Number(data?.amountKobo) || amountKobo;
-
-  if (!reference) {
-    throw new Error('Could not start the deposit.');
-  }
-
-  return new Promise((resolve) => {
-    openPaystackPopup({
-      email,
-      amountKobo: chargeAmountKobo,
-      ref: reference,
-      label: 'VENTS Wallet top-up',
-      metadata: { kind: 'wallet_deposit' },
-      onSuccess: async () => {
-        try {
-          const token = await getAuthToken();
-          const verifyRes = await fetch(apiUrl('/api/webhook/paystack?action=verify'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ reference }),
-          });
-          const verifyJson = await verifyRes.json().catch(() => null);
-
-          if (!verifyRes.ok || verifyJson?.status !== 'success') {
-            const resolvedError = verifyJson?.error || 'Could not verify your deposit. If you were charged, contact support with your reference.';
-            resolve({ status: 'error', error: resolvedError });
-            return;
-          }
-          resolve({ status: 'success', reference, amountKobo: chargeAmountKobo });
-        } catch (e: any) {
-          resolve({ status: 'error', error: e?.message || 'Could not verify your deposit.' });
-        }
-      },
-      onClose: () => {
-        resolve({ status: 'error', error: 'cancelled' });
-      },
-      onError: (message) => {
-        resolve({ status: 'error', error: message });
-      },
-    });
-  });
-}
+// Deposits: see src/lib/walletDeposit.ts and wallet/DepositSheet.tsx -- the
+// ONE client deposit path (server-minted reference, Paystack, then
+// ?action=verify-deposit). The old depositToWallet helper here was unused and
+// verified through a different endpoint; it was removed (wallet batch W13).
 
 export interface WalletPaymentResult {
   status: 'success' | 'insufficient_balance' | 'error';

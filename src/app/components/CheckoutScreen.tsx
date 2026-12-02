@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { ArrowLeft, Lock, Tag, AlertCircle, Users, CheckCircle2 } from 'lucide-react';
 import { Event, TicketType, PurchasedTicket, TicketAttendee } from './types';
@@ -11,7 +11,10 @@ import { openExternalUrl } from '../../lib/externalLink';
 import { haptics } from '../../lib/haptics';
 import { PhoneInput } from './PhoneInput';
 import { COUNTRY_CODES, DEFAULT_COUNTRY, isPlausibleNationalNumber, buildE164 } from '../../lib/countries';
-import { hasSufficientBalance } from '../../lib/walletMath';
+import { hasSufficientBalance, WALLET_DEPOSIT_MIN_KOBO } from '../../lib/walletMath';
+import { useRefreshOnReturn } from '../../lib/refreshOnReturn';
+import { DepositSheet } from './wallet/DepositSheet';
+import { PENDING_DEPOSIT_RECHECK_MS } from '../../lib/walletDeposit';
 import { formatKobo } from '../../lib/ticketFees';
 import { useTicketQuote, serviceFeeLabel, amountMatchesQuote, QUOTE_UNAVAILABLE_MESSAGE, PRICE_CHANGED_MESSAGE } from '../../lib/ticketQuote';
 import { friendlyOperationalError } from '../../lib/operationalStatus';
@@ -169,26 +172,34 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
   // just the failure"): previously just disabled the Pay button with a
   // static "Insufficient Wallet Balance" label and no way forward except
   // manually re-picking Card above. This sheet shows the real shortfall
-  // and offers the one recovery action that's actually wired to something
-  // real (switching to the already-fully-supported Paystack path). It
-  // deliberately does NOT offer the design's "Add ₦X and pay" -- that
-  // would need a real inline top-up-then-resume-payment flow, which
-  // doesn't exist anywhere in this codebase, and building one here would
-  // be inventing new payment logic rather than fixing this screen.
+  // and offers two recovery actions: switch to Paystack, or top up the
+  // VENTS Wallet in place (the same deposit flow as the wallet screen,
+  // server-verified) and then pay from it (W10).
   const [showInsufficientSheet, setShowInsufficientSheet] = useState(false);
+  const [showTopUp, setShowTopUp] = useState(false);
   const [walletBalanceKobo, setWalletBalanceKobo] = useState<number | null>(null);
+  // The balance could not be read: shown as unavailable, never as ₦0 (W9).
+  const [walletBalanceError, setWalletBalanceError] = useState(false);
   const balanceHidden = useBalanceHidden();
   const [walletBalanceLoading, setWalletBalanceLoading] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  // ONE read of the customer wallet balance (W9: there used to be two racing
+  // reads, the second of which turned a failure into ₦0). Informational only:
+  // the server checks and debits the balance under a row lock at payment time.
+  const balanceRequestRef = useRef(0);
+  const refreshWalletBalance = useCallback(() => {
+    const id = ++balanceRequestRef.current;
     setWalletBalanceLoading(true);
     fetchMyWalletBalanceKobo()
-      .then((kobo) => { if (!cancelled) setWalletBalanceKobo(kobo); })
-      .catch(() => { if (!cancelled) setWalletBalanceKobo(null); })
-      .finally(() => { if (!cancelled) setWalletBalanceLoading(false); });
-    return () => { cancelled = true; };
+      .then((kobo) => { if (id === balanceRequestRef.current) { setWalletBalanceKobo(kobo); setWalletBalanceError(false); } })
+      .catch(() => { if (id === balanceRequestRef.current) { setWalletBalanceKobo(null); setWalletBalanceError(true); } })
+      .finally(() => { if (id === balanceRequestRef.current) setWalletBalanceLoading(false); });
   }, []);
+  useEffect(() => { refreshWalletBalance(); return () => { balanceRequestRef.current++; }; }, [refreshWalletBalance]);
+  // Back from a bank app, Paystack or another tab: the balance may have changed (W4).
+  useRefreshOnReturn(refreshWalletBalance);
+  const recheckTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => { recheckTimersRef.current.forEach(clearTimeout); }, []);
 
   // Group purchases (quantity > 1) need one distinct name+email per ticket
   // -- each row gets its own QR code, and the door scanner needs to know
@@ -227,20 +238,6 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
   // balance messaging); the actual debit amount is always recomputed
   // server-side by confirm_ticket_payment_via_wallet from the real ticket
   // rows, never from this client-side `total`.
-  useEffect(() => {
-    if (!currentUser?.id || total <= 0) return;
-    let alive = true;
-    (async () => {
-      try {
-        const { data } = await supabase.rpc('get_my_wallet');
-        if (!alive) return;
-        const row = Array.isArray(data) ? data[0] : data;
-        setWalletBalanceKobo(typeof row?.balance_kobo === 'number' ? row.balance_kobo : 0);
-      } catch { /* informational only */ }
-    })();
-    return () => { alive = false; };
-  }, [currentUser?.id, total]);
-
   const hasSufficientWalletBalance = walletBalanceKobo != null && hasSufficientBalance(walletBalanceKobo, totalKobo);
 
   const emailError = emailTouched && email.length > 0 && !isValidEmail(email)
@@ -637,7 +634,11 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
           </button>
           {paymentMethod === 'paystack' && walletBalanceKobo !== null && (
             <button
-              onClick={() => { setPaymentFailed(null); setPaymentMethod('wallet'); }}
+              onClick={() => {
+                setPaymentFailed(null); setPaymentMethod('wallet');
+                // Only straight to wallet payment when the balance covers it; otherwise show the shortfall and top-up (W10).
+                if (!hasSufficientWalletBalance) setShowInsufficientSheet(true);
+              }}
               style={{ height: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', fontSize: '16px', fontWeight: 700, color: ventsColors.white, cursor: 'pointer' }}
             >
               Use a different method
@@ -855,8 +856,9 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
                 return (
                   <button
                     key={method}
-                    onClick={() => setPaymentMethod(method)}
+                    onClick={() => { setPaymentMethod(method); if (method === 'wallet' && walletBalanceError) refreshWalletBalance(); }}
                     disabled={method === 'wallet' && walletBalanceLoading}
+                    data-testid={`pay-method-${method}`}
                     style={{
                       flex: 1,
                       minHeight: '52px',
@@ -881,7 +883,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
                         {walletBalanceLoading
                           ? 'Loading balance…'
                           : walletBalanceKobo === null
-                          ? 'Balance unavailable'
+                          ? (walletBalanceError ? 'Balance unavailable · tap to retry' : 'Balance unavailable')
                           : insufficientForWallet
                           ? `Insufficient (${privateAmount(formatKobo(walletBalanceKobo), balanceHidden)} available)`
                           : `${privateAmount(formatKobo(walletBalanceKobo), balanceHidden)} available`}
@@ -1119,6 +1121,19 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
         </p>
       </div>
 
+      {showTopUp && (
+        <DepositSheet
+          currentUser={currentUser}
+          // The shortfall, rounded up to whole naira (at least the minimum deposit).
+          initialAmountNaira={Math.ceil(Math.max(WALLET_DEPOSIT_MIN_KOBO, totalKobo - (walletBalanceKobo || 0)) / 100)}
+          onClose={() => setShowTopUp(false)}
+          onDeposited={() => { setShowTopUp(false); setPaymentMethod('wallet'); refreshWalletBalance(); }}
+          onMaybePending={() => {
+            recheckTimersRef.current.forEach(clearTimeout);
+            recheckTimersRef.current = PENDING_DEPOSIT_RECHECK_MS.map((ms) => setTimeout(refreshWalletBalance, ms));
+          }}
+        />
+      )}
       {showInsufficientSheet && (
         <div
           onClick={() => setShowInsufficientSheet(false)}
@@ -1152,6 +1167,13 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <button
+                data-testid="checkout-topup"
+                onClick={() => { setShowInsufficientSheet(false); setShowTopUp(true); }}
+                style={{ width: '100%', height: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', color: ventsColors.white, fontSize: '16px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Top up wallet
+              </button>
               <button
                 onClick={() => { setPaymentMethod('paystack'); setShowInsufficientSheet(false); }}
                 style={{ width: '100%', height: '54px', borderRadius: '16px', background: '#7B2FBE', border: 'none', color: ventsColors.white, fontSize: '16px', fontWeight: 700, fontFamily: 'Manrope, sans-serif', cursor: 'pointer' }}

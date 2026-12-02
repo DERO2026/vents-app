@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { getVcBalance } from '../../../lib/vcBalanceCache';
+import { settleMyEarnings } from '../../../lib/earningsSettlement';
 import { formatNaira, isBackendUnavailable } from '../../../lib/workRoles';
 import { workPage, workScroll, WorkBar, Tiles, Tile, WorkButton, ErrorNote } from './workUi';
 import { PrivateAmount, BalanceVisibilityToggle } from '../BalancePrivacy';
@@ -46,6 +47,10 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
     (async () => {
       try {
         const settle = <T,>(p: PromiseLike<T>) => Promise.resolve(p).then((v) => v, (e) => ({ data: null, error: e }));
+        // Apply matured settlement holds first, so "Withdrawable" here is the
+        // same figure as the Earnings tab (one source, wallet batch W3).
+        await settleMyEarnings();
+        if (cancelled) return;
         const [wallet, payouts, vw, vc, tier, rep, recruiter, holds, owed] = await Promise.all([
           // '*' so on_hold_kobo (0203) is read when the column exists.
           settle(supabase.from('organizer_wallets').select('*').eq('organizer_id', currentUser.id).maybeSingle()),

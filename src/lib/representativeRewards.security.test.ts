@@ -167,7 +167,10 @@ describe('CodeRabbit review of f860f5d/51d5b55', () => {
   const actions = readFileSync(join(components, 'AdminActionsTab.tsx'), 'utf8');
 
   it('a failed wallet read is reported, never replaced with a zero balance', () => {
-    expect(wallet).toMatch(/if \(wRes\.error\) \{\s*setTxnsError\([^)]*\);\s*\} else \{\s*setWallet\(\(wRes\.data as WalletData \| null\) \|\| \{ balance_kobo: 0/);
+    // Wallet batch W12: the error branch also flags the balance as unavailable
+    // (shown as "Unavailable", never ₦0); the zero default is only for a
+    // successful read that found no wallet row.
+    expect(wallet).toMatch(/if \(wRes\.error\) \{\s*setTxnsError\([^)]*\);\s*setWalletError\(true\);\s*\} else \{\s*setWallet\(\(wRes\.data as WalletData \| null\) \|\| \{ balance_kobo: 0/);
   });
 
   it('linked payout accounts stay visible without an earner role', () => {

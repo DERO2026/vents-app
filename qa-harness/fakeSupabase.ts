@@ -373,8 +373,8 @@ function chainable(table: string): any {
     order: () => api,
     limit: (n: number) => { state.limit = n; return api; },
     range: () => api,
-    single: () => resolveSingle(),
-    maybeSingle: () => resolveSingle(),
+    single: () => (walletFail() ? resolve() : resolveSingle()),
+    maybeSingle: () => (walletFail() ? resolve() : resolveSingle()),
     upsert: () => Promise.resolve({ data: null, error: null }),
     update: () => api,
     then: (resolveFn: any, rejectFn?: any) => resolve().then(resolveFn, rejectFn),
@@ -385,7 +385,11 @@ function chainable(table: string): any {
       .filter((r) => state.inFilters.every(([k, values]) => values.includes(r[k])))
       .filter((r) => state.orExpr === null || splitTopLevel(state.orExpr!).some((branch) => evalOrBranch(branch, r)));
   }
+  // Wallet batch QA: ?walletFail=1 makes the balance reads fail, so the
+  // "Unavailable, never ₦0" states can be checked in a real browser.
+  const walletFail = () => table === 'organizer_wallets' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('walletFail') === '1';
   function resolve() {
+    if (walletFail()) return Promise.resolve({ data: null, error: { message: 'QA: forced wallet read failure' } });
     if (table === 'event_promotions' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('promotionsEmpty') === '1') {
       return Promise.resolve({ data: [], error: null });
     }
@@ -621,6 +625,9 @@ export const supabase = {
     const repMode = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('repMode') : null;
     if ((repMode === 'missing' && REP_0201.includes(fn)) || (repMode === 'noperf' && fn === 'get_my_representative_performance')) {
       return { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fn}` } };
+    }
+    if (["get_my_wallet", "get_my_vc_balance"].includes(fn) && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('walletFail') === '1') {
+      return { data: null, error: { message: 'QA: forced wallet read failure' } };
     }
     if (fn === 'get_my_representative_history') return { data: repHistoryPage(args), error: null };
     // QA-only stand-in for public.ticket_fee_quote (0208); the real numbers are

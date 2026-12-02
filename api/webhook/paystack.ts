@@ -175,6 +175,16 @@ export function disputeReferenceCandidates(data: any): string[] {
   return [...new Set(raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()))];
 }
 
+// Paystack transaction statuses other than success, as told to the client.
+// In-progress payments ('ongoing', 'pending', 'processing', 'queued') are
+// 'pending' -- never 'failed', which would tell someone mid-bank-transfer that
+// they were not charged. Nothing is credited or issued for any of these.
+export function paystackNonSuccessStatus(txStatus: unknown): 'pending' | 'abandoned' | 'failed' {
+  if (txStatus === 'abandoned') return 'abandoned';
+  if (txStatus === 'ongoing' || txStatus === 'pending' || txStatus === 'processing' || txStatus === 'queued') return 'pending';
+  return 'failed';
+}
+
 export default async function handler(req, res) {
   // F17 follow-up: a request stream that errors mid-read (client
   // disconnect, proxy reset, etc.) must not escape as an uncaught
@@ -258,7 +268,10 @@ async function handleClientVerifyDeposit(req, res, rawBody: Buffer) {
     const amountKobo = pJson.data?.amount;
 
     if (txStatus !== 'success') {
-      return res.status(200).json({ status: txStatus === 'abandoned' ? 'abandoned' : 'failed' });
+      // Nothing is credited for a payment that has not succeeded. An
+      // in-progress payment (bank transfer, USSD) is reported as pending,
+      // not failed: the webhook credits it when Paystack completes it.
+      return res.status(200).json({ status: paystackNonSuccessStatus(txStatus) });
     }
 
     if (typeof amountKobo !== 'number' || amountKobo <= 0) {
@@ -426,7 +439,7 @@ async function handleClientVerify(req, res, rawBody: Buffer) {
       // of them ever reach finalizeAndConfirmPurchase/confirm_transfer_fee_
       // payment, so no ticket is ever created and no transfer ownership
       // ever moves for a payment that didn't actually succeed.
-      return res.status(200).json({ status: txStatus === 'abandoned' ? 'abandoned' : 'failed' });
+      return res.status(200).json({ status: paystackNonSuccessStatus(txStatus) });
     }
 
     if (typeof amountKobo !== 'number') {

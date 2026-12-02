@@ -27,8 +27,11 @@ export async function getVcBalance(userId: string, opts?: { force?: boolean }): 
   }
 
   const promise: Promise<VcBalanceResult | null> = Promise.resolve(supabase.rpc('get_my_vc_balance' as any)).then(
-    ({ data }: any) => {
-      const result: VcBalanceResult = { spendable: data?.spendable ?? 0, expired_this_call: data?.expired_this_call ?? 0 };
+    ({ data, error }: any) => {
+      // A failed read is "unknown" (null), never 0 VC, and is not cached, so
+      // the next call tries again (wallet batch W11).
+      if (error || !data || typeof data !== 'object') { inFlight = null; return null; }
+      const result: VcBalanceResult = { spendable: Number(data.spendable ?? 0), expired_this_call: Number(data.expired_this_call ?? 0) };
       cache = { userId, data: result, fetchedAt: Date.now() };
       inFlight = null;
       return result;
