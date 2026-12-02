@@ -2,6 +2,20 @@
 
 Source: the A–Z audit of `main` at `815ec94` (31 findings), plus the open items from the earlier lifecycle audit (OEL) and checkout audit (CF).
 
+## Batch 2A and 2E (2026-12-02)
+
+- **Batch 2A, production state (read-only, owner-approved):** `docs/batch2a-production-state.md` keeps facts and inferences separate.
+  - Present: 0180–0199 (0186's validation, inside later patches), 0221 and 0222.
+  - Absent: 0214–0217, 0223–0225, 0227–0232 and 0235–0237.
+  - Closed: AZ-44 (no staff account has organizer access) and AZ-09 (0187's atomic reject is live).
+  - Who paused sign-ups, and when, cannot be determined from the database: no log entry exists.
+- **0187 reconciliation:** production's reject function is 0187's, byte for byte. The Batch 1 test copy differed only in formatting. Never run 0187 again: its cancel function would replace 0202's newer one.
+- **Batch 2E:**
+  - payment references and personal emails removed from documentation;
+  - documentation security guard added to CI (`scripts/ci/check-sensitive-docs.mjs`, job `PR checks / docs-security`);
+  - private-repository checklist in `docs/repo-private-transition-checklist.md` (visibility not changed).
+  - Removed values remain in Git history; history was not rewritten.
+
 ## Production migrations applied 2026-12-01 (0220, 0226, 0239, 0234, 0240)
 
 **This section supersedes every older "not applied", "unknown" or "apply order" note about these five migrations below. All five are applied and verified. Do not run any of them again.**
@@ -124,9 +138,7 @@ All queries below were owner-authorized, read-only, run in `BEGIN … READ ONLY 
 - **No database inconsistency.** No duplicate reference, no paid-but-not-accepted, no accepted-without-fee.
 - **Paid:** 4 accepted transfers, 50,000 kobo each.
 - **Needs Paystack (owner action).** 3 **declined** transfers had a payment reference issued and no payment recorded. Look each one up in Paystack; if it shows success, the money was kept with no record:
-  - `txf_303175e81ffc49de86b46aab0c88bad9` (transfer `29c1a6b9`, 5 Sep)
-  - `txf_0e637fd9996a4757b3ab05b8e658fb07` (`602f9526`, 6 Sep)
-  - `txf_fc15bd82359747ae91648bd210c8456c` (`426f1698`, 9 Sep)
+  - Three payment references are held privately for reconciliation.
 - **Not visible in the database:**
   - *Replaced references:* initiate overwrote `fee_payment_ref`, so a Paystack export of all `txf_` successes must be compared with the 4 paid references above.
   - *Overpayments:* the amount was never stored, so they're visible only in Paystack.
@@ -231,7 +243,7 @@ This is audit finding **H4**, now observed live.
 Full detail, prechecks and the approval request: `docs/batch1-financial-security.md`.
 
 - **Code merged and deployed with the web app.** Status 2026-12-01: AZ-08 and AZ-10 are live through **0239 + 0234 + 0240** (applied and verified; section at the top). **0233 and 0238 are never applied in production** (replaced by 0239/0240). 0235–0237 are not applied, so AZ-32, AZ-16 and AZ-33 are still fixed in code only.
-- **AZ-09 correction:** the payout-reject race is already closed in production's function (atomic claim, captured 2026-10-30). The audit compared against the older 0124 body. A concurrency suite with a mutation check proves it; no migration is needed. 0187 must still never be applied.
+- **AZ-09 correction:** the payout-reject race is already closed in production's function (atomic claim, captured 2026-10-30). **2026-12-02:** that function is 0187's reject, byte for byte; 0187 was applied without a history row (`docs/batch2a-production-state.md` §3). The audit compared against the older 0124 body. A concurrency suite with a mutation check proves it; no migration is needed. 0187 must still never be applied.
 - **Local suites:**
   - reject concurrency: 43/43
   - transfer-fee attempts (0233): 56/56

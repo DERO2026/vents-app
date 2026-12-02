@@ -643,7 +643,7 @@ earlier session.
 
 ## §9. Preview deploy note (2026-08-16)
 
-Vercel CLI deploys of this branch from the `vents@insforge.app` git author
+Vercel CLI deploys of this branch from the old InsForge-hosted git author address
 were rejected with `Not authorized` (`readyState: BLOCKED`) — Vercel's
 Git-connected deploy protection ties CLI deploys to a recognized GitHub
 account. Repo-local git author switched to the verified `DERO2026` GitHub

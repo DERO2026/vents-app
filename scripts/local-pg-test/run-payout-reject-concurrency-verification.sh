@@ -4,7 +4,8 @@
 #
 # The function under test is production's admin_reject_organizer_payout as
 # captured read-only on 2026-10-30 (scripts/local-pg-test/schema-live-payout-
-# extras.sql). Its logic is identical to 0187's reject: the status check and
+# extras.sql, a reformatted transcription; production's body is 0187's reject
+# byte for byte, Batch 2A). Its logic is identical to 0187's reject: the status check and
 # the write are ONE statement (UPDATE ... WHERE status = 'pending'
 # RETURNING), so a second caller that waited on the row lock re-checks the
 # row, finds it 'rejected' and raises. No migration after 0187 redefines

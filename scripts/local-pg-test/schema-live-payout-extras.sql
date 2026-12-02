@@ -1,4 +1,8 @@
 -- Live helpers and the two live payout functions 0202 does not replace
+-- NOTE (2026-12-02): these are hand-condensed transcriptions (comments
+-- removed, short lines joined), not byte-verbatim copies. Statements are
+-- unchanged. Production's admin_reject_organizer_payout is 0187's body byte
+-- for byte (Batch 2A, docs/batch2a-production-state.md section 3).
 -- (fail_organizer_payout, admin_reject_organizer_payout; production,
 -- 2026-10-30). Loaded after 0201 by the payout and earnings tests.
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email text;
