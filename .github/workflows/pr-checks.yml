@@ -26,6 +26,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Batch 2E: blocks payment references, phone numbers, email addresses,
+  # secrets and bank/card numbers in documentation, in the pull request's
+  # commit messages and in its title and body. Findings are masked in the log.
+  # Rules and tests: scripts/ci/check-sensitive-docs.mjs,
+  # src/lib/sensitiveDocsGuard.security.test.ts.
+  docs-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Documentation files
+        run: node scripts/ci/check-sensitive-docs.mjs
+      - name: Pull request commit messages, title and body
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SENSITIVE_SCAN_TEXT: |
+            ${{ github.event.pull_request.title }}
+            ${{ github.event.pull_request.body }}
+        run: node scripts/ci/check-sensitive-docs.mjs --commits "$BASE_SHA..$HEAD_SHA" --env-text "pull request text"
+
   typecheck-and-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

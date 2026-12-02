@@ -1,4 +1,4 @@
-# Root account (`ventsappltd@gmail.com`, `c9eb5eb6-d4d3-4ecb-9cda-b6e8b9bf2832`) — read-only inspection, no changes applied
+# Root account (the account `is_root()` names in migration 0004) — read-only inspection, no changes applied
 
 ## Why it's excluded from the general 24-user backfill
 
