@@ -3,7 +3,8 @@
 // real person, payment or account.
 import { describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore -- plain ESM script without type declarations
 import { scanText, isDocumentationPath, listDocumentationFiles, mask } from '../../scripts/ci/check-sensitive-docs.mjs';
@@ -120,9 +121,41 @@ describe('command line', () => {
     expect(r.stderr).not.toContain('7c2e9a41');
   });
 
-  it('scans commit messages in a range', () => {
-    const r = spawnSync('node', [SCRIPT, '--commits', 'HEAD~1..HEAD'], { cwd: ROOT, encoding: 'utf8' });
-    expect([0, 1]).toContain(r.status);
-    expect(r.stderr + r.stdout).not.toMatch(/Error|ENOENT/);
+  it('scans commit messages in a range (clean passes, sensitive fails, masked)', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'docs-guard-'));
+    const git = (...a: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { stdio: 'pipe' });
+    try {
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'base');
+      git('commit', '-q', '--allow-empty', '-m', 'clean message: docs only');
+      const clean = spawnSync('node', [SCRIPT, '--commits', 'HEAD~1..HEAD'], { cwd: repo, encoding: 'utf8' });
+      expect(clean.status).toBe(0);
+      git('commit', '-q', '--allow-empty', '-m', 'refund txf_7c2e9a41b05d4f3e8a61c9d2b7f04e15 for the buyer');
+      const bad = spawnSync('node', [SCRIPT, '--commits', 'HEAD~2..HEAD'], { cwd: repo, encoding: 'utf8' });
+      expect(bad.status).toBe(1);
+      expect(bad.stderr).toMatch(/commit [0-9a-f]{7}:1 {2}payment-reference {2}txf_\*\*\*\(36 chars\)/);
+      expect(bad.stderr).not.toContain('7c2e9a41');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('VENTS published contact numbers', () => {
+  it('the official support WhatsApp number (regionConfig) is allowed in docs, in every written form', () => {
+    const cfg = readFileSync(join(ROOT, 'src', 'lib', 'regionConfig.ts'), 'utf8');
+    const intl = /supportWhatsApp:\s*'([^']+)'/.exec(cfg)![1];
+    const digits = intl.replace(/\D/g, '');
+    const local = '0' + digits.slice(3);
+    expect(scanText(`WhatsApp ${intl}`, 'doc')).toEqual([]);
+    expect(scanText(`WhatsApp ${local}`, 'doc')).toEqual([]);
+    expect(scanText(`https://wa.me/${digits}`, 'doc')).toEqual([]);
+  });
+
+  it('a different number of the same shape is still blocked', () => {
+    const cfg = readFileSync(join(ROOT, 'src', 'lib', 'regionConfig.ts'), 'utf8');
+    const intl = /supportWhatsApp:\s*'([^']+)'/.exec(cfg)![1];
+    const other = intl.slice(0, -1) + String((Number(intl.slice(-1)) + 3) % 10);
+    expect(rules(`WhatsApp ${other}`)).toContain('phone');
   });
 });

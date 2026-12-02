@@ -24,6 +24,7 @@
 //   SENSITIVE_SCAN_TEXT="..." node ... --env-text "PR text"  also scan text from env
 // Exit code 1 when anything is found.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -34,6 +35,17 @@ const ALLOWED_EMAIL_DOMAINS = [
 ];
 // TLDs that are really file extensions (icon@2x.png, pkg@1.2.3.tgz).
 const FILE_EXT_TLD = /^(png|jpe?g|gif|svg|webp|ico|css|js|mjs|cjs|ts|tsx|json|md|html?|tgz|zip|map|lock)$/i;
+// VENTS's own published contact numbers, allowed by SHA-256 of their digits
+// (so this file holds no number in plain text). Today: the support WhatsApp
+// number (src/lib/regionConfig.ts supportWhatsApp). Add others the same way.
+export const ALLOWED_PHONE_SHA256 = new Set([
+  '6bd56d0af387aa698ae9630ee0753e976b9009cf8a553a3adaa0cb87b58d14e5',
+]);
+export function isAllowedPhone(digits) {
+  const d = String(digits).replace(/\D/g, '');
+  const forms = [d, d.startsWith('0') ? '234' + d.slice(1) : null].filter(Boolean);
+  return forms.some((f) => ALLOWED_PHONE_SHA256.has(createHash('sha256').update(f).digest('hex')));
+}
 const TEST_CARDS = new Set([
   '4084084084084081', '4111111111111111', '4242424242424242', '5555555555554444',
   '5060666666666666666', '5531886652142950', '507850785078507812', '4000000000000002',
@@ -85,14 +97,14 @@ export const RULES = [
   { id: 'email', re: /(?<![\w.%+-])[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,}))(?![\w-])/g,
     check: (m) => !FILE_EXT_TLD.test(m[2]) && !ALLOWED_EMAIL_DOMAINS.some((d) => d.test(m[1])) },
   // Nigerian mobile: +234 / 234 / 0, then 7/8/9 + 0/1, then 8 digits (separators allowed).
-  { id: 'phone', re: /(?<![\w+])(?:\+?234[\s-]?|0)([789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?![\w])/g, check: (m) => !isPlaceholderDigits(digitsOnly(m[1])) },
+  { id: 'phone', re: /(?<![\w+])(?:\+?234[\s-]?|0)([789][01]\d[\s-]?\d{3}[\s-]?\d{4})(?![\w])/g, check: (m) => !isPlaceholderDigits(digitsOnly(m[1])) && !isAllowedPhone(digitsOnly(m[0])) },
   // International (non-Nigerian): + country code and 8-14 more digits with separators.
   { id: 'phone', re: /(?<![\w+])\+(?!234)([1-9]\d{0,2}(?:[\s.-]?\(?\d{1,4}\)?){2,6})(?![\w])/g,
     check: (m) => {
       const d = digitsOnly(m[1]);
       if (d.length < 9 || d.length > 15) return false;
       if (/^1\D*555/.test(m[1].replace(/^1/, '1 ')) || /^1555/.test(d)) return false; // fictional US numbers
-      return !isPlaceholderDigits(d.slice(1));
+      return !isPlaceholderDigits(d.slice(1)) && !isAllowedPhone(d);
     } },
   { id: 'financial-id', re: /\b(?:account\s*(?:number|no\.?|#)|acct\.?\s*(?:no\.?|#)?|nuban|bvn|nin)\b[^0-9\n]{0,20}(\d{10,11})\b/gi,
     check: (m) => !isPlaceholderDigits(m[1]) },
