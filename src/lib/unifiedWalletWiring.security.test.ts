@@ -16,12 +16,13 @@ describe('wallet entry points', () => {
     expect(existsSync(join(root, 'src', 'app', 'components', 'CustomerWalletScreen.tsx'))).toBe(false);
   });
   it("'wallet' opens Earnings only for people who earn; everyone else gets Wallet Balance", () => {
-    expect(app).toMatch(/initialTab=\{screen === 'wallet' && \(\s*!!currentUser\?\.isOrganizer \|\| currentUser\?\.is_service_provider === true \|\|\s*currentUser\?\.role === 'admin' \|\| currentUser\?\.role === 'sub-admin'\s*\) \? 'earnings' : 'balance'\}/);
+    // A tab restored on Back (W7) comes first; otherwise the entry point's default.
+    expect(app).toMatch(/initialTab=\{walletRestore\?\.screen === screen \? walletRestore\.tab : screen === 'wallet' && \(\s*!!currentUser\?\.isOrganizer \|\| currentUser\?\.is_service_provider === true \|\|\s*currentUser\?\.role === 'admin' \|\| currentUser\?\.role === 'sub-admin'\s*\) \? 'earnings' : 'balance'\}/);
   });
   it("'earnings-wallet' always opens the Earnings tab, for anyone (a representative need not be an organizer)", () => {
     const block = app.slice(app.indexOf("{screen === 'earnings-wallet' && ("), app.indexOf('{/* ── VENTS WORK (hub)'));
     expect(block).toMatch(/^\{screen === 'earnings-wallet' && \(\s*<UnifiedWalletScreen/);
-    expect(block).toMatch(/initialTab="earnings"/);
+    expect(block).toMatch(/initialTab=\{walletRestore\?\.screen === screen \? walletRestore\.tab : 'earnings'\}/);
     expect(block).not.toMatch(/isOrganizer|is_service_provider|role ===/);   // no role decides the tab
     expect(block).toMatch(/onBack=\{goBack\}/);
     // Navigation only: gated exactly like 'wallet' (not at all in the client;

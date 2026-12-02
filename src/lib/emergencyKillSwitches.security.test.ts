@@ -32,7 +32,9 @@ beforeAll(() => {
   const componentsDir = join(__dirname, '..', 'app', 'components');
   adminSystemSrc = readFileSync(join(componentsDir, 'admin', 'AdminSystemScreen.tsx'), 'utf8');
   checkoutSrc = readFileSync(join(componentsDir, 'CheckoutScreen.tsx'), 'utf8');
-  customerWalletSrc = readFileSync(join(componentsDir, 'wallet', 'UnifiedWalletScreen.tsx'), 'utf8');
+  // The wallet's deposit flow (and its error translation) lives in the shared
+  // DepositSheet since the wallet batch; checkout and the wallet both use it.
+  customerWalletSrc = readFileSync(join(componentsDir, 'wallet', 'DepositSheet.tsx'), 'utf8');
   walletScreenSrc = readFileSync(join(componentsDir, 'WalletScreen.tsx'), 'utf8');
   serviceBookingsSrc = readFileSync(join(__dirname, 'serviceBookings.ts'), 'utf8');
   operationalStatusSrc = readFileSync(join(__dirname, 'operationalStatus.ts'), 'utf8');

@@ -24,14 +24,15 @@
 // pads the non-scrolling root, never the scroller.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, PlusCircle, Send, Download, ArrowDownLeft, ArrowUpRight, Ticket, CalendarCheck, RotateCcw, Coins, Info, CircleDollarSign, ChevronRight, Receipt, Clock } from 'lucide-react';
-import { supabase, getAuthToken } from '../../../lib/supabase';
-import { apiUrl } from '../../../lib/apiBase';
-import { openPaystackPopup } from '../../../lib/paystack';
+import { supabase } from '../../../lib/supabase';
 import { Sentry } from '../../../lib/sentry';
-import { validateWalletDepositAmountKobo, walletTxnLabel, walletTxnDirection } from '../../../lib/walletMath';
-import { friendlyOperationalError } from '../../../lib/operationalStatus';
+import { walletTxnLabel, walletTxnDirection } from '../../../lib/walletMath';
 import { ventsColors } from '../../../lib/ventsDesignTokens';
 import { getVcBalance } from '../../../lib/vcBalanceCache';
+import { type BalanceState } from '../../../lib/earningsSettlement';
+import { useRefreshOnReturn } from '../../../lib/refreshOnReturn';
+import { DepositSheet } from './DepositSheet';
+import { PENDING_DEPOSIT_RECHECK_MS } from '../../../lib/walletDeposit';
 import {
   fetchTransferAvailability, fetchTransferReceipt, formatNaira, transferUnavailableText, transferUnavailableStaffText,
   PAY_TO_STORAGE_KEY, WALLET_RECEIPT_STORAGE_KEY, type TransferAvailability, type TransferReceipt,
@@ -39,7 +40,7 @@ import {
 import { WalletScreen } from '../WalletScreen';
 import { SendMoneySheet } from './SendMoneySheet';
 import { ReceiveMoneySheet } from './ReceiveMoneySheet';
-import { Sheet, PrimaryButton, DetailRow, Notice, inputStyle } from './walletUi';
+import { Sheet, PrimaryButton, DetailRow, Notice } from './walletUi';
 import { PrivateAmount, BalanceVisibilityToggle } from '../BalancePrivacy';
 import { MASK_VC } from '../../../lib/balancePrivacy';
 
@@ -66,7 +67,7 @@ interface WalletTxn {
 }
 
 const PAGE = 50;
-const DEPOSIT_PRESETS_NAIRA = [1000, 2500, 5000, 10000, 25000];
+
 
 // Mockup palette (black page, deep purple surfaces, lavender accents).
 const W = {
@@ -110,13 +111,19 @@ export function walletTxnKindLabel(t: Pick<WalletTxn, 'type' | 'reference_id'>):
   }
 }
 
-export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance', onOpenVentsCents }: {
+export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance', onOpenVentsCents, onTabChange }: {
   currentUser: UnifiedWalletUser | null;
   onBack: () => void;
   initialTab?: WalletTab;
   onOpenVentsCents?: () => void;
+  /** Reports the selected tab so the app can restore it when the user comes back (W7). */
+  onTabChange?: (tab: WalletTab) => void;
 }) {
   const [tab, setTab] = useState<WalletTab>(initialTab);
+  // Until the user picks a tab, follow the entry point's default even if it
+  // changes after mount (e.g. the organizer flag loads late on a cold start, W8).
+  const userChoseTabRef = useRef(false);
+  useEffect(() => { if (!userChoseTabRef.current) setTab(initialTab); }, [initialTab]);
   const balanceTabRef = useRef<HTMLButtonElement>(null);
   const earningsTabRef = useRef<HTMLButtonElement>(null);
 
@@ -126,7 +133,10 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
   const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [earningsKobo, setEarningsKobo] = useState<number | null>(null);
+  // Withdrawable earnings for the summary card: reported by the embedded
+  // Earnings panel after settlement, so both always show the same figure (W2/W3).
+  const [earnings, setEarnings] = useState<BalanceState>({ kind: 'loading' });
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [panelMinHeight, setPanelMinHeight] = useState(0);
@@ -137,11 +147,9 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
   const [unavailableFor, setUnavailableFor] = useState<'send' | 'receive' | null>(null);
   const [receiptRef, setReceiptRef] = useState<string | null>(null);
   const [vc, setVc] = useState<number | null>(null);
+  const [vcFailed, setVcFailed] = useState(false);
 
   const [showDeposit, setShowDeposit] = useState(false);
-  const [depositAmount, setDepositAmount] = useState('');
-  const [depositing, setDepositing] = useState(false);
-  const [depositError, setDepositError] = useState('');
   const [showSend, setShowSend] = useState(false);
   const [sendTo, setSendTo] = useState<string | null>(null);
   const [showReceive, setShowReceive] = useState(false);
@@ -175,16 +183,31 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
   }, [currentUser?.id, loadStatus]);
 
   useEffect(() => { void load(); }, [load]);
-  // Withdrawable earnings for the summary card (own row only, RLS); 0 for people who don't earn.
-  useEffect(() => {
+  // VENTS Cents: points, shown on their own card; "unavailable" when the read fails (never 0 VC).
+  const loadVc = useCallback((force = false) => {
     if (!currentUser?.id) return;
-    Promise.resolve(supabase.from('organizer_wallets').select('balance_kobo').eq('organizer_id', currentUser.id).maybeSingle())
-      .then(({ data }: any) => setEarningsKobo(Number(data?.balance_kobo ?? 0)), () => setEarningsKobo(null));
+    getVcBalance(currentUser.id, { force }).then(
+      (r) => { setVc(r ? r.spendable : null); setVcFailed(!r); },
+      () => { setVc(null); setVcFailed(true); });
   }, [currentUser?.id]);
-  useEffect(() => {
-    if (!currentUser?.id) return;
-    getVcBalance(currentUser.id).then((r) => setVc(r ? r.spendable : null), () => setVc(null));
-  }, [currentUser?.id]);
+  useEffect(() => { loadVc(); }, [loadVc]);
+
+  // Everything on this screen, fresh: the wallet, the Earnings panel (which
+  // settles matured holds first) and VENTS Cents.
+  const refreshAll = useCallback(() => {
+    void load();
+    setRefreshSignal((n) => n + 1);
+    loadVc(true);
+  }, [load, loadVc]);
+  // Back to the app (tab visible, window focus, native resume): W4.
+  useRefreshOnReturn(refreshAll);
+  // A deposit that may still complete: keep checking for a while (W5).
+  const recheckTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const scheduleDepositRechecks = useCallback(() => {
+    recheckTimersRef.current.forEach(clearTimeout);
+    recheckTimersRef.current = PENDING_DEPOSIT_RECHECK_MS.map((ms) => setTimeout(() => { void load(); }, ms));
+  }, [load]);
+  useEffect(() => () => { recheckTimersRef.current.forEach(clearTimeout); }, []);
   // A ?pay=<username> link (someone's Receive QR) opens Send Money to them once;
   // a tapped "Money sent / received" notification opens that transfer's receipt.
   useEffect(() => {
@@ -232,61 +255,7 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
     }
   };
 
-  const openDeposit = () => { setDepositError(''); setDepositAmount(''); setShowDeposit(true); };
-
-  const handleDeposit = async () => {
-    const amountKobo = Math.round(Number(depositAmount) * 100);
-    const validationError = validateWalletDepositAmountKobo(amountKobo);
-    if (validationError) { setDepositError(validationError); return; }
-    setDepositError(''); setDepositing(true);
-    try {
-      // Server-authoritative: initiate_wallet_deposit re-validates and mints the reference.
-      const { data, error } = await supabase.rpc('initiate_wallet_deposit', { p_amount_kobo: amountKobo });
-      if (error) throw error;
-      const reference: string = (data as any)?.reference;
-      const confirmedAmountKobo: number = (data as any)?.amountKobo;
-      if (!reference) throw new Error('Could not start this deposit.');
-      openPaystackPopup({
-        email: currentUser?.email || '',
-        amountKobo: confirmedAmountKobo,
-        ref: reference,
-        label: currentUser?.full_name || 'VENTS Wallet Top-up',
-        metadata: { purpose: 'wallet_deposit', user_id: currentUser?.id || '' },
-        onSuccess: async () => {
-          // Never proof of payment: the server verifies with Paystack and credits the verified amount.
-          try {
-            const token = await getAuthToken();
-            const res = await fetch(apiUrl('/api/webhook/paystack?action=verify-deposit'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ reference }),
-            });
-            const json = await res.json().catch(() => null);
-            if (!res.ok || json?.status !== 'success') {
-              setDepositError(
-                json?.status === 'abandoned' ? 'Payment was not completed. If you were charged, contact support with your reference.'
-                  : json?.status === 'failed' ? 'Payment failed. You have not been charged.'
-                  : (json?.error || 'Could not verify this deposit. If you were charged, contact support with your reference.'));
-              setDepositing(false);
-              return;
-            }
-            setShowDeposit(false); setDepositing(false);
-            setFlash('Deposit received.');
-            await load();
-          } catch (e: any) {
-            Sentry.captureException(e);
-            setDepositError('Could not verify this deposit. If you were charged, contact support with your reference.');
-            setDepositing(false);
-          }
-        },
-        onClose: () => setDepositing(false),
-        onError: (message) => { setDepositError(message); setDepositing(false); },
-      });
-    } catch (e: any) {
-      setDepositError(friendlyOperationalError(e?.message) || e?.message || 'Could not start this deposit. Please try again.');
-      setDepositing(false);
-    }
-  };
+  const openDeposit = () => setShowDeposit(true);
 
   // Send and Receive exist only once 0215 is applied AND the VENTS Admin has
   // switched transfers on: get_my_wallet_transfer_status answers null until
@@ -306,7 +275,10 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
   }, []);
 
   // Switching never touches the scroll position (see the header comment).
-  const selectTab = (next: WalletTab) => { if (next !== tab) setTab(next); };
+  const selectTab = (next: WalletTab) => {
+    userChoseTabRef.current = true;
+    if (next !== tab) { setTab(next); onTabChange?.(next); }
+  };
 
   const onSendTap = () => {
     if (availability.kind === 'ready') { setSendTo(null); setShowSend(true); } else setUnavailableFor('send');
@@ -357,17 +329,24 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
 
           {/* Two separate balances, side by side (never added together) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
-            <button type="button" data-testid="wallet-balance-card" onClick={() => selectTab('balance')} aria-describedby="wallet-balance-help"
+            <button type="button" data-testid="wallet-balance-card" onClick={() => { selectTab('balance'); if (loadError) void load(); }} aria-describedby="wallet-balance-help"
               style={{ ...summaryCard, background: W.balanceCard }}>
               <span style={summaryLabel}>Wallet Balance</span>
-              <span data-testid="wallet-balance-amount" style={summaryAmount}>{loading && balanceKobo === null ? '···' : <PrivateAmount>{formatNairaShort(balanceKobo || 0)}</PrivateAmount>}</span>
-              <span style={{ ...pill, background: W.greenPillBg, color: W.green }}>Spendable</span>
+              {/* Never ₦0 for a balance that could not be read (W1). */}
+              <span data-testid="wallet-balance-amount" style={summaryAmount}>{loadError
+                ? <span data-testid="wallet-balance-unavailable" style={unavailableStyle}>Unavailable</span>
+                : balanceKobo === null ? '···' : <PrivateAmount>{formatNairaShort(balanceKobo)}</PrivateAmount>}</span>
+              {loadError
+                ? <span style={{ ...pill, background: W.greyPillBg, color: W.greyPillText }}>Tap to retry</span>
+                : <span style={{ ...pill, background: W.greenPillBg, color: W.green }}>Spendable</span>}
               <span id="wallet-balance-help" style={srOnly}>Money you can spend on VENTS tickets and services{transfersOn ? ' or send to friends' : ''}. It can't be withdrawn to a bank.</span>
             </button>
             <button type="button" data-testid="wallet-earnings-card" onClick={() => selectTab('earnings')} aria-describedby="wallet-earnings-help"
               style={{ ...summaryCard, background: W.earningsCard }}>
               <span style={summaryLabel}>Earnings</span>
-              <span data-testid="wallet-earnings-amount" style={summaryAmount}>{earningsKobo === null ? '···' : <PrivateAmount>{formatNairaShort(earningsKobo)}</PrivateAmount>}</span>
+              <span data-testid="wallet-earnings-amount" style={summaryAmount}>{earnings.kind === 'error'
+                ? <span data-testid="wallet-earnings-unavailable" style={unavailableStyle}>Unavailable</span>
+                : earnings.kind === 'loading' ? '···' : <PrivateAmount>{formatNairaShort(earnings.kobo)}</PrivateAmount>}</span>
               <span style={{ ...pill, background: W.greyPillBg, color: W.greyPillText }}>Withdrawable</span>
               <span id="wallet-earnings-help" style={srOnly}>Money you earned on VENTS, withdrawable to your bank after settlement. It can't be spent or sent.</span>
             </button>
@@ -440,7 +419,8 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
               <Coins size={20} color="#FFD700" style={{ flexShrink: 0, marginTop: 2 }} />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <p style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>
-                  VENTS Cents{vc !== null ? <span style={{ color: '#FFD700' }}> · <PrivateAmount mask={MASK_VC}>{vc.toLocaleString('en-NG')} VC</PrivateAmount></span> : null}
+                  VENTS Cents{vc !== null ? <span style={{ color: '#FFD700' }}> · <PrivateAmount mask={MASK_VC}>{vc.toLocaleString('en-NG')} VC</PrivateAmount></span>
+                    : vcFailed ? <span data-testid="wallet-vc-unavailable" style={{ color: W.sub, fontWeight: 500 }}> · unavailable right now</span> : null}
                 </p>
                 <p style={{ margin: '4px 0 0', fontSize: 12.5, color: W.sub, lineHeight: 1.45 }}>
                   Reward points, not naira, and not part of your Wallet Balance. Use them toward eligible tickets; at Gold tier you can convert them into Wallet Balance. VENTS Cents can't be withdrawn or sent.
@@ -465,28 +445,15 @@ export function UnifiedWalletScreen({ currentUser, onBack, initialTab = 'balance
                 (48 hours after the event ends or the booking is completed) and need your PIN. They can't be spent or sent.
               </p>
             </div>
-            <WalletScreen currentUser={currentUser} onBack={onBack} embedded />
+            <WalletScreen currentUser={currentUser} onBack={onBack} embedded onEarningsChange={setEarnings} refreshSignal={refreshSignal} />
           </div>
         </div>
       </div>
 
       {showDeposit && (
-        <Sheet title="Deposit to VENTS Wallet" onClose={() => setShowDeposit(false)} testId="deposit-sheet" busy={depositing}>
-          <p style={{ margin: '0 0 12px', fontSize: 12.5, color: ventsColors.ink2, lineHeight: 1.45 }}>Paid by card or bank through Paystack. Deposits are spendable on VENTS and can't be withdrawn.</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {DEPOSIT_PRESETS_NAIRA.map((n) => (
-              <button key={n} type="button" onClick={() => setDepositAmount(String(n))}
-                style={{ minHeight: 40, padding: '0 14px', borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: 'pointer',
-                  border: depositAmount === String(n) ? '1px solid rgba(183,155,255,0.6)' : `1px solid ${ventsColors.border}`,
-                  background: depositAmount === String(n) ? 'rgba(142,92,247,0.18)' : 'transparent', color: depositAmount === String(n) ? ventsColors.accentSoft : ventsColors.ink2 }}>
-                ₦{n.toLocaleString('en-NG')}
-              </button>
-            ))}
-          </div>
-          <input data-testid="deposit-amount" type="number" inputMode="numeric" placeholder="Enter amount (₦)" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} style={inputStyle} />
-          {depositError && <div style={{ marginTop: 10 }}><Notice tone="error">{depositError}</Notice></div>}
-          <div style={{ marginTop: 14 }}><PrimaryButton testId="deposit-continue" disabled={depositing} onClick={handleDeposit}>{depositing ? 'Processing…' : 'Continue to Paystack'}</PrimaryButton></div>
-        </Sheet>
+        <DepositSheet currentUser={currentUser} onClose={() => setShowDeposit(false)}
+          onDeposited={() => { setShowDeposit(false); setFlash('Deposit received.'); refreshAll(); }}
+          onMaybePending={scheduleDepositRechecks} />
       )}
 
       {showSend && transferStatus && (
@@ -533,6 +500,7 @@ const summaryCard: React.CSSProperties = {
 };
 const summaryLabel: React.CSSProperties = { fontSize: 16, fontWeight: 500, color: W.lavender, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' };
 const summaryAmount: React.CSSProperties = { fontSize: 'clamp(17px, 5.6vw, 22px)', fontWeight: 700, color: '#FFFFFF', letterSpacing: '-0.01em', maxWidth: '100%', overflowWrap: 'anywhere', lineHeight: 1.15 };
+const unavailableStyle: React.CSSProperties = { fontSize: 15, fontWeight: 600, color: '#FCA5A5' };
 const pill: React.CSSProperties = { fontSize: 13.5, fontWeight: 500, padding: '5px 12px', borderRadius: 999, whiteSpace: 'nowrap' };
 const srOnly: React.CSSProperties = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 };
 

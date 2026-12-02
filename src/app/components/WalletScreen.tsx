@@ -9,6 +9,7 @@ import { Sentry } from '../../lib/sentry';
 import { friendlyOperationalError } from '../../lib/operationalStatus';
 import { OtpCodeBoxes } from './OtpCodeBoxes';
 import { isBackendUnavailable } from '../../lib/workRoles';
+import { settleMyEarnings, type BalanceState } from '../../lib/earningsSettlement';
 import {
   PIN_LENGTH, pinProblem, fetchPinStatus, createPin, requestWithdrawal, fetchMyWithdrawals,
   stageInfo, STAGE_TONE_COLORS, type WithdrawalPinStatus, type WithdrawalStage,
@@ -21,6 +22,10 @@ interface WalletScreenProps {
   onBack: () => void;
   /** Rendered inside the unified wallet's Earnings tab: no own header/back button. */
   embedded?: boolean;
+  /** The withdrawable balance (after settlement) for the wallet's summary card: the one source (W2/W3). */
+  onEarningsChange?: (state: BalanceState) => void;
+  /** Incremented by the parent to ask for a fresh load (app resume, deposits, payments). */
+  refreshSignal?: number;
 }
 
 interface WalletData {
@@ -203,7 +208,7 @@ const sectionHeading: React.CSSProperties = { fontSize: '13px', fontWeight: 700,
 // Inside the unified wallet: the same section heading as the Wallet tab's "Recent transactions".
 const embeddedSectionHeading: React.CSSProperties = { margin: '0 0 12px', fontSize: 18, fontWeight: 600, color: ventsColors.white };
 
-export function WalletScreen({ currentUser, onBack, embedded = false }: WalletScreenProps) {
+export function WalletScreen({ currentUser, onBack, embedded = false, onEarningsChange, refreshSignal }: WalletScreenProps) {
   const balanceHidden = useBalanceHidden();
   // Earnings/withdrawal/bank-account sections only apply to accounts that
   // can actually earn -- a plain attendee has no organizer_wallets row, so
@@ -225,6 +230,8 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
   const [loadingMore, setLoadingMore] = useState(false);
   const [txnsHasMore, setTxnsHasMore] = useState(true);
   const [txnsError, setTxnsError] = useState('');
+  // The earnings balance itself could not be read (and no earlier value is known): never shown as ₦0 (W12).
+  const [walletError, setWalletError] = useState(false);
   const [selectedItem, setSelectedItem] = useState<FeedItem | null>(null);
 
   // Which account a withdrawal pays out to (defaults to the org's default).
@@ -332,10 +339,10 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
   const loadSettlement = async () => {
     if (!currentUser?.id) return;
     try {
-      const { data: moved, error: settleError } = await supabase.rpc('settle_my_earnings' as any);
-      if (!settleError && moved && ((moved as any).released_kobo > 0 || (moved as any).recovered_kobo > 0)) {
+      const { moved } = await settleMyEarnings();
+      if (moved) {
         const { data: w, error: wErr } = await supabase.from('organizer_wallets').select('*').eq('organizer_id', currentUser.id).maybeSingle();
-        if (!wErr && w) setWallet(w as WalletData);
+        if (!wErr && w) { setWallet(w as WalletData); setWalletError(false); }
       }
       const [hRes, rRes] = await Promise.all([
         // Release time and blockers are computed by the database (event end
@@ -388,9 +395,11 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
       // hide the withdrawal and bank sections from anyone whose access
       // depends on hasEarnings. Keep the last known value and say so.
       if (wRes.error) {
-        setTxnsError('Could not load your earnings balance. Pull to retry.');
+        setTxnsError('Could not load your earnings balance. Tap Retry.');
+        setWalletError(true);
       } else {
         setWallet((wRes.data as WalletData | null) || { balance_kobo: 0, total_earned_kobo: 0, pending_kobo: 0 });
+        setWalletError(false);
       }
       if (tRes.error) { setTxnsError(tRes.error.message); setTxns([]); } else {
         setTxns(tRes.data || []);
@@ -413,7 +422,8 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
     } catch (e) {
       console.error('Wallet load error:', e);
       Sentry.captureException(e);
-      setTxnsError('Failed to load wallet data. Pull to retry.');
+      setTxnsError('Failed to load wallet data. Tap Retry.');
+      setWalletError(true);
     } finally {
       setLoading(false);
     }
@@ -456,6 +466,20 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
   };
 
   useEffect(() => { load(); }, [currentUser?.id]);
+  // Parent-requested refresh (app resume, deposit, payment). The first value is the initial load above.
+  const firstRefreshSignalRef = useRef(true);
+  useEffect(() => {
+    if (firstRefreshSignalRef.current) { firstRefreshSignalRef.current = false; return; }
+    void load();
+  }, [refreshSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The one withdrawable figure, reported to the wallet's summary card: the
+  // value this screen shows after settlement, an error when it is unknown.
+  useEffect(() => {
+    if (!onEarningsChange) return;
+    if (wallet) onEarningsChange({ kind: 'ok', kobo: Number(wallet.balance_kobo ?? 0) });
+    else if (walletError) onEarningsChange({ kind: 'error' });
+    else onEarningsChange({ kind: 'loading' });
+  }, [wallet, walletError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ledger rows + open/failed/rejected withdrawal requests, merged into one
   // reverse-chronological feed. Loading more ledger pages naturally
@@ -746,7 +770,15 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
                     </p>
                     <img src="/brand/vents-logo-small.png" alt="" style={{ height: '15px', width: 'auto', display: 'block', opacity: 0.95, flexShrink: 0 }} />
                   </div>
-                  <p style={{ fontSize: `clamp(18px, ${Math.max(18, 24 - Math.max(0, fmt(balance).length - 10) * 2)}px, 24px)`, fontWeight: 800, margin: '0 0 4px', color: ventsColors.white, wordBreak: 'break-all', fontVariantNumeric: 'tabular-nums lining-nums', letterSpacing: '-0.02em' }}><PrivateAmount testId="earnings-balance-masked">{fmt(balance)}</PrivateAmount></p>
+                  <p style={{ fontSize: `clamp(18px, ${Math.max(18, 24 - Math.max(0, fmt(balance).length - 10) * 2)}px, 24px)`, fontWeight: 800, margin: '0 0 4px', color: ventsColors.white, wordBreak: 'break-all', fontVariantNumeric: 'tabular-nums lining-nums', letterSpacing: '-0.02em' }}>{!wallet && walletError
+                    ? <span data-testid="earnings-balance-unavailable" style={{ fontSize: '16px', color: ventsColors.error }}>Unavailable</span>
+                    : <span data-testid="earnings-balance-amount"><PrivateAmount testId="earnings-balance-masked">{fmt(balance)}</PrivateAmount></span>}</p>
+                  {!wallet && walletError && (
+                    <button type="button" data-testid="earnings-balance-retry" onClick={() => void load()}
+                      style={{ minHeight: '44px', padding: 0, background: 'none', border: 'none', color: ventsColors.accentSoft, fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
+                      Couldn't load your earnings. Retry
+                    </button>
+                  )}
                   <p style={{ margin: 0, fontSize: '13px', fontWeight: 600, color: ventsColors.ink2 }}>Withdraw to your bank · not spendable in-app</p>
                   {pending > 0 && (
                     <p style={{ margin: '4px 0 0', color: ventsColors.ink3, fontSize: '12px' }}>Pending withdrawal: <PrivateAmount>{fmt(pending)}</PrivateAmount></p>
@@ -776,7 +808,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
                 <button
                   onClick={() => { withdrawIdempotencyKeyRef.current = null; setShowWithdraw(true); }}
                   style={{ flexShrink: 0, height: '42px', padding: '0 16px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', cursor: balance > 0 && emailVerified !== false ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', gap: '6px', opacity: balance > 0 && emailVerified !== false ? 1 : 0.5 }}
-                  disabled={balance === 0 || emailVerified === false}
+                  disabled={!wallet || balance === 0 || emailVerified === false}
                   title={emailVerified === false ? 'Verify your email to withdraw funds' : undefined}
                 >
                   <ArrowDownCircle size={16} color={ventsColors.white} />
@@ -790,7 +822,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false }: WalletSc
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', padding: '0 2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <TrendingUp size={14} color={ventsColors.ink3} />
-                  <span style={{ color: ventsColors.ink3, fontSize: '12px' }}>Total earned: <PrivateAmount>{fmt(totalEarned)}</PrivateAmount></span>
+                  <span style={{ color: ventsColors.ink3, fontSize: '12px' }}>Total earned: {wallet ? <PrivateAmount>{fmt(totalEarned)}</PrivateAmount> : '—'}</span>
                 </div>
                 <button
                   onClick={openAddBank}

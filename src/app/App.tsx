@@ -16,6 +16,7 @@ import { identifyUser, capturePageview } from '../lib/analytics';
 import { analytics } from '../lib/analyticsEvents';
 import { prefetchTicketTokens, cacheTicketToken, ensureTicketToken, clearTicketTokenCache } from '../lib/ticketToken';
 import { invalidateVcBalanceCache } from '../lib/vcBalanceCache';
+import { paymentReturnKind, paymentReturnMessage } from '../lib/paymentReturn';
 import { hasCapability, hasAnyOrganizerCapability, SCREEN_CAPABILITY, ROOT_UID } from '../lib/permissions';
 import { decideCreatorStudioDestination } from '../lib/creatorStudioRouting';
 import { PermissionSheetHost } from './components/shared/PermissionSheetHost';
@@ -61,7 +62,7 @@ import { OrganizerDashboard } from './components/OrganizerDashboard';
 import { CreateEventScreen } from './components/CreateEventScreen';
 import { ManageEventsScreen } from './components/ManageEventsScreen';
 import { SalesAnalyticsScreen } from './components/SalesAnalyticsScreen';
-import { UnifiedWalletScreen } from './components/wallet/UnifiedWalletScreen';
+import { UnifiedWalletScreen, type WalletTab } from './components/wallet/UnifiedWalletScreen';
 import { PAY_PARAM, PAY_TO_STORAGE_KEY, WALLET_RECEIPT_STORAGE_KEY, usernameFromPayParam } from '../lib/walletTransfers';
 import { routeOpenedUrl } from '../lib/openedUrl';
 import { TicketRefundScreen } from './components/TicketRefundScreen';
@@ -100,6 +101,9 @@ import { lazyImportWithRecovery, isChunkLoadError, setRecoveryScreenGetter, cons
 // APP_VERSION (src/lib/appVersion.ts) is compared against
 // app_config.min_client_version on launch — if this build is older, the
 // client shows a blocking update screen instead of the app.
+
+// The three entry points into the one VENTS Wallet screen.
+const WALLET_SCREENS = new Set<string>(['wallet', 'customer-wallet', 'earnings-wallet']);
 
 const TAB_SCREENS: Record<TabId, Screen> = {
   home: 'home',
@@ -454,6 +458,7 @@ export default function App() {
       console.warn(`Unauthorized attempt to access ${next} screen`);
       return;
     }
+    if (WALLET_SCREENS.has(next)) { delete walletTabMemoryRef.current[next]; setWalletRestore(null); }
     setScreenStack((prev) => [...prev, screen]);
     setScreen(next);
   }, [currentUser, screen]);
@@ -480,6 +485,8 @@ export default function App() {
     const prev = screenStack[screenStack.length - 1];
     if (screen === 'conversation') setChatRefreshKey((k) => k + 1);
     if (prev) {
+      const remembered = WALLET_SCREENS.has(prev) ? walletTabMemoryRef.current[prev] : undefined;
+      setWalletRestore(remembered ? { screen: prev, tab: remembered } : null);
       setScreenStack((s) => s.slice(0, -1));
       setScreen(prev);
     } else {
@@ -489,6 +496,8 @@ export default function App() {
   }, [screenStack, screen, userRole, eventHistoryStack]);
 
   useEffect(() => { screenRef.current = screen; }, [screen]);
+  // A restored wallet tab applies only to the return it was made for.
+  useEffect(() => { if (!WALLET_SCREENS.has(screen)) setWalletRestore(null); }, [screen]);
   useEffect(() => { screenStackRef.current = screenStack; }, [screenStack]);
   useEffect(() => { goBackRef.current = goBack; }, [goBack]);
 
@@ -556,6 +565,11 @@ export default function App() {
   // mounts. Bumping this re-keys the wallet so a link opened while the wallet
   // is ALREADY on screen is picked up too, not ignored.
   const [walletLinkNonce, setWalletLinkNonce] = useState(0);
+  // The wallet tab the user last chose on each wallet entry point, restored
+  // only when they come BACK to it (W7). A fresh entry (navigateTo, a push or
+  // payment link) opens its default tab.
+  const walletTabMemoryRef = useRef<Partial<Record<string, WalletTab>>>({});
+  const [walletRestore, setWalletRestore] = useState<{ screen: string; tab: WalletTab } | null>(null);
   // Used by the native appUrlOpen handler (registered once, below); refs so
   // it always calls the current implementation.
   const openPayLinkRef = useRef<(username: string) => void>(() => {});
@@ -2258,19 +2272,34 @@ export default function App() {
         });
         const verifyJson = await verifyRes.json().catch(() => null);
 
+        const kind = paymentReturnKind(reference);
         if (!verifyRes.ok || verifyJson?.status !== 'success') {
+          // Never a success message until the server has verified the payment.
+          // An in-progress payment (bank transfer, USSD) is pending, not failed.
+          if (verifyJson?.status === 'pending') {
+            setAppToastSuccess(paymentReturnMessage(kind, 'pending'));
+            if (kind === 'wallet_deposit') setWalletLinkNonce((n) => n + 1);
+            return;
+          }
           const message = verifyJson?.status === 'abandoned'
             ? 'Payment was not completed. If you were charged, contact support with your reference.'
             : verifyJson?.status === 'failed'
-            ? 'Payment failed. You have not been charged for this order.'
+            ? 'Payment failed. You have not been charged.'
             : (verifyJson?.error || 'Could not verify a recent payment. If you were charged, contact support with your reference.');
           setAppToastError(message);
           return;
         }
 
-        await fetchUserTickets(currentUser.id);
-        await fetchEvents(true);
-        setAppToastSuccess('Payment confirmed! Your ticket is in Tix.');
+        if (kind === 'wallet_deposit') {
+          // The customer wallet, freshly mounted so its balance reloads (W6).
+          setWalletLinkNonce((n) => n + 1);
+          setScreenStack([]);
+          setScreen('customer-wallet');
+        } else if (kind === 'ticket') {
+          await fetchUserTickets(currentUser.id);
+          await fetchEvents(true);
+        }
+        setAppToastSuccess(paymentReturnMessage(kind, 'success'));
       } catch (err: any) {
         console.error('Failed to resolve pending payment reference:', err);
         Sentry.captureException(err);
@@ -4019,10 +4048,11 @@ export default function App() {
               key={`${screen}:${walletLinkNonce}`}
               currentUser={currentUser}
               onBack={goBack}
-              initialTab={screen === 'wallet' && (
+              initialTab={walletRestore?.screen === screen ? walletRestore.tab : screen === 'wallet' && (
                 !!currentUser?.isOrganizer || currentUser?.is_service_provider === true ||
                 currentUser?.role === 'admin' || currentUser?.role === 'sub-admin'
               ) ? 'earnings' : 'balance'}
+              onTabChange={(t) => { walletTabMemoryRef.current[screen] = t; }}
               onOpenVentsCents={() => navigateTo('referral')}
             />
           )}
@@ -4036,7 +4066,8 @@ export default function App() {
               key={`${screen}:${walletLinkNonce}`}
               currentUser={currentUser}
               onBack={goBack}
-              initialTab="earnings"
+              initialTab={walletRestore?.screen === screen ? walletRestore.tab : 'earnings'}
+              onTabChange={(t) => { walletTabMemoryRef.current[screen] = t; }}
               onOpenVentsCents={() => navigateTo('referral')}
             />
           )}
