@@ -79,10 +79,10 @@ const DELETED_ACCOUNT_ID = 'aaaabbbb-cccc-dddd-eeee-ffff00001111';
 
 // Explicit, product-decision exclusion (not a data-integrity issue like
 // DELETED_ACCOUNT_ID above) - id 9a7fd475-98f6-43fb-b911-8bdf30489b25,
-// email portalfix-org-1784293549518@vents-test.local, has the signature of
+// email <redacted email>, has the signature of
 // an automated QA/test-suite signup (.local TLD, timestamp-suffixed
 // username, no real name), unlike the "testerboy"-named accounts
-// (testerboy2@gmail.com, bbgbbg1357@gmail.com) which were deliberately
+// (<redacted email>, <redacted email>) which were deliberately
 // KEPT - those have real gmail addresses and real verified credentials,
 // this one does not. Decision confirmed with the account owner on
 // 2026-08-14; hardcoded by id (not a domain/pattern heuristic) so it can
@@ -163,10 +163,10 @@ const SOURCE_QUERY = `
 //      different deletion mechanism that the original audit's simpler
 //      "does a profile row exist" check did not catch. Found by this
 //      script's own validation layer during its first real dry-run
-//      (2 accounts: testerboy3@gmail.com, ventsresendtest2026@mailinator.com,
+//      (2 accounts: <redacted email>, <redacted email>,
 //      both deleted 2026-08-04, both status='deleted').
 //   3. AND u.status <> 'deleted' - a THIRD, independent signal, added after
-//      finding one account (michael.tomakpan@gmail.com,
+//      finding one account (<redacted email>,
 //      5eca7da6-c253-4782-84ad-772644f5ad59) with status='deleted' but
 //      deleted_at/deleted_by/reason all NULL - i.e. marked deleted through
 //      some path that never went through the normal delete_own_account()
@@ -242,7 +242,7 @@ function validateRecord(row) {
     errors.push(`${tag} has a non-null deleted_at on public.users despite passing the source query filter - this is a soft-deleted profile that should not be migrated; investigate why it wasn't excluded upstream`);
   }
   if (row.status === 'deleted') {
-    errors.push(`${tag} has status='deleted' on public.users despite passing the source query filter - this is a deleted account that should not be migrated (this exact signal, independent of deleted_at, is what caught michael.tomakpan@gmail.com during investigation - a row where status='deleted' but deleted_at was NULL); investigate why it wasn't excluded upstream`);
+    errors.push(`${tag} has status='deleted' on public.users despite passing the source query filter - this is a deleted account that should not be migrated (this exact signal, independent of deleted_at, is what caught <redacted email> during investigation - a row where status='deleted' but deleted_at was NULL); investigate why it wasn't excluded upstream`);
   }
 
   return { errors, warnings };

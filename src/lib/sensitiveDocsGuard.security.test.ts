@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-ignore -- plain ESM script without type declarations
-import { scanText, isDocumentationPath, listDocumentationFiles, mask } from '../../scripts/ci/check-sensitive-docs.mjs';
+import { scanText, isDocumentationPath, listDocumentationFiles, mask, classifyPath, scanRepository } from '../../scripts/ci/check-sensitive-docs.mjs';
 
 const ROOT = join(__dirname, '..', '..');
 const SCRIPT = join(ROOT, 'scripts', 'ci', 'check-sensitive-docs.mjs');
@@ -157,5 +157,74 @@ describe('VENTS published contact numbers', () => {
     const intl = /supportWhatsApp:\s*'([^']+)'/.exec(cfg)![1];
     const other = intl.slice(0, -1) + String((Number(intl.slice(-1)) + 3) % 10);
     expect(rules(`WhatsApp ${other}`)).toContain('phone');
+  });
+});
+
+// Batch 2E step 2: source code, scripts and configuration.
+const jwt = (payload: object) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.c2lnbmF0dXJlLXBhcnQtaGVyZQ`;
+const codeRules = (t: string) => scanText(t, 'src/x.ts', 'code').map((f: { rule: string }) => f.rule);
+const fixtureRules = (t: string) => scanText(t, 'src/x.test.ts', 'fixture').map((f: { rule: string }) => f.rule);
+
+describe('code: blocks credentials and personal data', () => {
+  it.each([
+    ['hard-coded password constant', "const ROOT_PASS = 'Qz8!vents#Prod';", 'password-literal'],
+    ['password property', "await login({ email, password: 'Tr0ub4dor&3x' });", 'password-literal'],
+    ['API key constant', "const api_key = 'k9F2mX7qL4vB8nR1tY6w';", 'password-literal'],
+    ['client secret in config', 'client_secret = "aZ3$kL9mQ2xP7vR4"', 'password-literal'],
+    ['service-role JWT', `const KEY = '${jwt({ role: 'service_role', iss: 'supabase' })}';`, 'secret'],
+    ['user session JWT', `const t = '${jwt({ role: 'anon', sub: 'u1', email: 'a@b.c' })}';`, 'secret'],
+    ['personal email in a comment', '// reported by fixture.person@guard-fixture.ng', 'email'],
+    ['real-looking phone in source', "const OWNER = '+2348052719364';", 'phone'],
+  ])('%s', (_n, text, rule) => {
+    expect(codeRules(text)).toContain(rule);
+  });
+  it('masks password literals completely', () => {
+    const [f] = scanText("const ROOT_PASS = 'Qz8!vents#Prod';", 'src/x.ts', 'code');
+    expect(f.value).toBe('ROOT_PASS = ***');
+  });
+});
+
+describe('code: no false positives', () => {
+  it.each([
+    ['env reference', 'const PASSWORD = process.env.STRESS_TEST_PASSWORD;'],
+    ['config env() reference', 'password = "env(SMTP_PASSWORD)"'],
+    ['Vite HTML placeholder', "const API_KEY = '%VITE_GOOGLE_PLACES_API_KEY%';"],
+    ['storage key names', "const TOKEN_CACHE_KEY = 'vents_ticket_token_cache'; const ACCESS_TOKEN = 'sb-access-token';"],
+    ['enum/event names', "PasswordResetRequested: 'password_reset_requested'"],
+    ['prose and paths', 'New file this pass: `src/lib/ventsDesignTokens.ts`'],
+    ['template secret', 'const pass = `${prefix}-${id}`;'],
+    ['short dummy DB password', 'postgresql://postgres:pw@db.abcdefghijklmnop.supabase.co:5432/postgres'],
+    ['public anon key', `VITE_SUPABASE_ANON_KEY=${jwt({ role: 'anon', iss: 'supabase' })}`],
+    ['placeholder emails', "placeholder='name@gmail.com', 'you@yourcompany.com', 'a@x.com'"],
+    ['Sentry DSN', "dsn: 'https://abc123@o4511632583753728.ingest.us.sentry.io/1'"],
+    ['Resend test inbox', "to: 'delivered@resend.dev'"],
+    ['redacted data', "business_phone: 'REDACTED'"],
+  ])('%s', (_n, text) => {
+    expect(scanText(text, 'src/x.ts', 'code')).toEqual([]);
+  });
+});
+
+describe('fixtures: credentials only', () => {
+  it('format fixtures (emails, phones, references) pass in tests', () => {
+    expect(fixtureRules("phone_number: '+2348052719364', email: 'buyer@gmail.com', ref: 'txf_7c2e9a41b05d4f3e8a61c9d2b7f04e15'")).toEqual([]);
+  });
+  it('real credential formats still fail in tests', () => {
+    expect(fixtureRules('const k = "sk_live_3f9a7c1e5b2d8046afc1";')).toContain('secret');
+    expect(fixtureRules(`const k = '${jwt({ role: 'service_role' })}';`)).toContain('secret');
+  });
+});
+
+describe('path policy', () => {
+  it.each([
+    ['README.md', 'doc'], ['docs/x.html', 'doc'], ['src/lib/x.ts', 'code'], ['api/webhook/paystack.ts', 'code'],
+    ['scripts/ops/db-backup-dump.sh', 'code'], ['supabase/migrations/0114_x.sql', 'code'], ['insforge.toml', 'code'],
+    ['.github/workflows/pr-checks.yml', 'code'], ['src/lib/x.test.ts', 'fixture'], ['api/_lib/y.security.test.ts', 'fixture'],
+    ['qa-harness/fakeSupabase.ts', 'fixture'], ['scripts/local-pg-test/run-x.sh', 'fixture'],
+    ['package-lock.json', 'skip'], ['public/logo.png', 'skip'], ['src/lib/sensitiveDocsGuard.security.test.ts', 'skip'],
+  ])('%s -> %s', (p, policy) => {
+    expect(classifyPath(p)).toBe(policy);
+  });
+  it('the whole repository is clean under these policies', () => {
+    expect(scanRepository(ROOT)).toEqual([]);
   });
 });

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 // audit table (vc_lifetime_final_reconciliation_log): 6 accounts changed
 // (house admin "vents" 0->99,999,350/Legend/3.00x; sub-admin
 // "ventsofficial" 0->188,250/Legend/3.00x; sub-admin
-// blessingjackson442@gmail.com 0->200; three test accounts). The house
+// <redacted email> 0->200; three test accounts). The house
 // account's balance is known pre-architecture test data, not earned --
 // this is an intentional, documented consequence of the product decision,
 // not an oversight. admin_get_vc_pool_status() unchanged by this migration

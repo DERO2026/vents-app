@@ -7,8 +7,8 @@
  *
  *   admin_logs.target_user_id is set to NULL for exactly 35 rows that
  *   reference one of the 4 accounts excluded throughout this entire
- *   migration (michael.tomakpan@gmail.com, testerboy3@gmail.com,
- *   ventsresendtest2026@mailinator.com - none were ever imported into
+ *   migration (<redacted email>, <redacted email>,
+ *   <redacted email> - none were ever imported into
  *   auth.users/public.users). Not a new decision - the same established
  *   exclusion applying naturally here too. The column is nullable
  *   (ON DELETE SET NULL in the source schema), and the log entry itself
@@ -39,9 +39,9 @@
 const { Client } = require('pg');
 
 const EXCLUDED_TARGET_IDS = new Set([
-  '5eca7da6-c253-4782-84ad-772644f5ad59', // michael.tomakpan@gmail.com (status='deleted' anomaly)
-  '80439784-eb8b-429c-a137-e3439366e542', // testerboy3@gmail.com (soft-deleted)
-  'b35b8268-6be3-44ba-b39a-e9a9dac79031', // ventsresendtest2026@mailinator.com (soft-deleted)
+  '5eca7da6-c253-4782-84ad-772644f5ad59', // <redacted email> (status='deleted' anomaly)
+  '80439784-eb8b-429c-a137-e3439366e542', // <redacted email> (soft-deleted)
+  'b35b8268-6be3-44ba-b39a-e9a9dac79031', // <redacted email> (soft-deleted)
   '9a7fd475-98f6-43fb-b911-8bdf30489b25', // portalfix-org test account (product-decision exclusion,
   // NOT caught by a deleted_at/status check since it's status='active' on
   // InsForge - this is what the first --apply attempt missed, causing a

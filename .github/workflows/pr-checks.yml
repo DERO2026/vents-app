@@ -26,9 +26,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Batch 2E: blocks payment references, phone numbers, email addresses,
-  # secrets and bank/card numbers in documentation, in the pull request's
-  # commit messages and in its title and body. Findings are masked in the log.
+  # Batch 2E: blocks credentials (API keys, tokens, private keys, password
+  # literals, database URLs with passwords), personal data (emails, phone
+  # numbers, bank/card numbers) and payment references in every tracked file
+  # (per-path policy: docs and code get every rule, test fixtures get the
+  # credential rules), in the pull request's commit messages and in its title
+  # and body. Findings are masked in the log.
   # Rules and tests: scripts/ci/check-sensitive-docs.mjs,
   # src/lib/sensitiveDocsGuard.security.test.ts.
   docs-security:
@@ -41,7 +44,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Documentation files
+      - name: Repository files (docs, code, scripts, config)
         run: node scripts/ci/check-sensitive-docs.mjs
       - name: Pull request commit messages, title and body
         if: github.event_name == 'pull_request'

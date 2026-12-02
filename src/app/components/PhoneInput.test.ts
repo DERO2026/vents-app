@@ -37,7 +37,7 @@ describe('stripRedundantCountryCode', () => {
   });
 
   it('leaves a normal Nigerian local number (without leading 0) untouched', () => {
-    expect(stripRedundantCountryCode('9162337459', '+234', NG_MAX_DIGITS)).toBe('9162337459');
+    expect(stripRedundantCountryCode('9162468013', '+234', NG_MAX_DIGITS)).toBe('9162468013');
   });
 
   it('strips a redundant leading dial-code prefix when the raw digits exceed the local-number length', () => {
@@ -75,7 +75,7 @@ describe('Nigerian phone normalization end-to-end (PhoneInput -> buildE164 -> RE
   const cases: Array<[label: string, raw: string, expectedE164: string]> = [
     ['standard local format with leading 0', '08012345678', '+2348012345678'],
     ['local format without leading 0', '8012345678', '+2348012345678'],
-    ['the exact Sentry-reported number, no leading 0', '9162337459', '+2349162337459'],
+    ['the exact Sentry-reported number, no leading 0', '9162468013', '+2349162468013'],
     ['pasted full international form with +', '+2348012345678', '+2348012345678'],
     ['pasted full international form without +', '2348012345678', '+2348012345678'],
   ];

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Backfills the Root account's (ventsappltd@gmail.com) public.users profile
+ * Backfills the Root account's (<redacted email>) public.users profile
  * from InsForge, using session-claim impersonation to satisfy
  * protect_admin_tier_status_columns()'s self-service exception
  * (auth.uid() = OLD.id) rather than bypassing or disabling that trigger.

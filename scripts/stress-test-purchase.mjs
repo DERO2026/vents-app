@@ -42,7 +42,12 @@ const STATE_FILE = './stress-state.json';
 const N_USERS = Number(process.env.N_USERS || 100);
 const INVENTORY = Number(process.env.INVENTORY || 20);
 const EMAIL_PREFIX = 'vents-stresstest';
-const PASSWORD = 'StressTest!2026x';
+// Test-account password comes from the environment; it is never committed.
+const PASSWORD = process.env.STRESS_TEST_PASSWORD;
+if (!PASSWORD || PASSWORD.length < 12) {
+  console.error('Set STRESS_TEST_PASSWORD (at least 12 characters) for the disposable test accounts.');
+  process.exit(1);
+}
 
 function loadState() { return existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : {}; }
 function saveState(s) { writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); }

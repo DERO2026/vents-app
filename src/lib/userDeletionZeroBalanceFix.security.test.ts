@@ -8,7 +8,7 @@ import { join } from 'node:path';
 // Follow-up to 0113 (which fixed 16 FKs blocking Dashboard hard-delete):
 // the Dashboard delete still failed for real accounts. Root cause,
 // confirmed live against the actual reported account
-// (jetdriveglobal@gmail.com): 0113 deliberately left user_wallets/
+// (<redacted email>): 0113 deliberately left user_wallets/
 // user_wallet_transactions/wallet_deposit_attempts/vc_withdrawal_requests/
 // organizer_withdrawal_requests as NO ACTION, reasoning they were "real
 // financial ledgers". That block is value-blind: a user_wallets row is

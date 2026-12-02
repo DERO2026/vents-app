@@ -6,7 +6,7 @@
  * message_reactions (1) into Supabase, preserving exact UUIDs and all
  * column values, except:
  *
- *   3 notifications belonging to michael.tomakpan@gmail.com
+ *   3 notifications belonging to <redacted email>
  *   (5eca7da6-c253-4782-84ad-772644f5ad59) are SKIPPED - this is the
  *   account already excluded throughout the entire migration (auth,
  *   profile backfill) for having status='deleted' but deleted_at/
@@ -32,7 +32,7 @@
 
 const { Client } = require('pg');
 
-const EXCLUDED_USER_ID = '5eca7da6-c253-4782-84ad-772644f5ad59'; // michael.tomakpan@gmail.com
+const EXCLUDED_USER_ID = '5eca7da6-c253-4782-84ad-772644f5ad59'; // <redacted email>
 
 const NOTIF_COLS = ['id','user_id','type','title','body','read','icon','created_at','push_sent','push_data'];
 const DM_COLS = ['id','sender_id','recipient_id','event_id','body','read_at','created_at','image_url','media_type','deleted_by_sender','duration_seconds','reply_to_id'];

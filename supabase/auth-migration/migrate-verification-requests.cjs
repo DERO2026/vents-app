@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 
+// Personal data values in ROWS were redacted (REDACTED) after this one-off
+// migration completed on 2026-08-14. Do not re-run it: the rows already
+// exist in Supabase, and INSERT ... ON CONFLICT (id) DO NOTHING would skip them.
+
 /**
  * Migrates InsForge's organizer_verification_requests (2 rows) into
  * Supabase, preserving exact UUIDs and all column values, except:
@@ -16,8 +20,8 @@
  *
  * Read-only audit already confirmed: both rows' user_id and reviewed_by
  * values exist in the 25 already-migrated public.users (not excluded test
- * accounts) - user_id=857d7606 (testerboy2@gmail.com, role=attendee),
- * reviewed_by=c9eb5eb6 (ventsappltd@gmail.com, role=admin). No FK
+ * accounts) - user_id=857d7606 (<redacted email>, role=attendee),
+ * reviewed_by=c9eb5eb6 (<redacted email>, role=admin). No FK
  * constraint exists on this column in either InsForge or the Supabase
  * schema (application-level reference only).
  *
@@ -34,36 +38,36 @@ const ROWS = [
   {
     id: '17b5c1a6-3e37-4787-a913-aec0b468c1f6',
     user_id: '857d7606-f866-4895-864a-a39ea38b2aa3',
-    company_name: 'VENTS',
-    cac_number: 'RC1234567',
-    business_address: 'FCT',
+    company_name: 'REDACTED',
+    cac_number: 'REDACTED',
+    business_address: 'REDACTED',
     storage_key: 'IMG_9468-1784217727029-1weowh.png',
     status: 'rejected',
     admin_note: 'Preview cannot be seen',
     reviewed_by: 'c9eb5eb6-d4d3-4ecb-9cda-b6e8b9bf2832',
     reviewed_at: '2026-07-17T08:08:38.144Z',
     created_at: '2026-07-16T16:02:07.867Z',
-    owner_name: 'testerboy2',
-    registration_date: '2026-07-16',
-    business_email: 'testerboy2@gmail.com',
-    business_phone: '+2348000000000',
+    owner_name: 'REDACTED',
+    registration_date: 'REDACTED',
+    business_email: 'REDACTED',
+    business_phone: 'REDACTED',
   },
   {
     id: 'b70eb166-6615-483a-a61e-fbbe6bdca799',
     user_id: '857d7606-f866-4895-864a-a39ea38b2aa3',
-    company_name: 'Testerboy',
-    cac_number: 'RC1234567',
-    business_address: 'FCT',
+    company_name: 'REDACTED',
+    cac_number: 'REDACTED',
+    business_address: 'REDACTED',
     storage_key: 'CFACD17D-7C70-47D7-BD27-E8658E71-1784276522007-9oh7nl.png',
     status: 'approved',
     admin_note: null,
     reviewed_by: 'c9eb5eb6-d4d3-4ecb-9cda-b6e8b9bf2832',
     reviewed_at: '2026-07-17T08:23:09.741Z',
     created_at: '2026-07-17T08:22:07.232Z',
-    owner_name: 'TESTERBOY',
-    registration_date: '2026-07-17',
-    business_email: 'testerboy@gmail.com',
-    business_phone: '+2349162337459',
+    owner_name: 'REDACTED',
+    registration_date: 'REDACTED',
+    business_email: 'REDACTED',
+    business_phone: 'REDACTED',
   },
 ];
 
