@@ -4,6 +4,7 @@ import { sendOrganizerRequestDecisionEmail, sendOrganizerVerificationDecisionEma
 import { applyCors } from '../_lib/cors.js';
 import { verifyInsforgeSession } from '../_lib/verifyAuth.js';
 import { refuseInPreview } from '../_lib/previewGuard.js';
+import { formatEventDateTime } from '../_lib/eventTime.js';
 
 function fmtNaira(kobo: number): string {
   return '₦' + (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 });
@@ -293,7 +294,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const evRes = await fetch(`${baseUrlEarly}/rest/v1/events?id=eq.${encodeURIComponent(event_id)}&select=title,event_date,location`, { headers: h });
       const ev = (await evRes.json().catch(() => []))?.[0] || {};
-      const dateStr = ev.event_date ? new Date(ev.event_date).toLocaleString('en-NG', { dateStyle: 'full', timeStyle: 'short' }) : 'See app';
+      const dateStr = formatEventDateTime(ev.event_date);
 
       // Confirmation SMS to the buyer's own on-file number — pulled server-side
       // (never client-supplied), same text the client used to send directly
