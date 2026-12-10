@@ -9,7 +9,9 @@
 --   w14_wallet    every organizer wallet whose balances disagree with its
 --                 ledger, open withdrawal requests or open holds, every wallet
 --                 with a ticket sale credited twice (which still balances), and
---                 the two wallets recorded earlier (91b0afb4, dfca505f) always
+--                 any wallet named in the psql variable watch_ids, always
+--                 (comma-separated 8-character id prefixes, supplied at run
+--                 time and never committed: this repository is public)
 --   w14_row       supporting ledger rows for flagged wallets: credits with no
 --                 ticket sale and no source in metadata, payout rows with no
 --                 withdrawal request, ticket sales credited more than once,
@@ -32,6 +34,13 @@
 -- payment references are read into the output. Amounts are in kobo.
 -- Never writes: READ ONLY transaction, rolled back, with timeouts.
 -- Tested locally: scripts/local-pg-test/run-w14-w15-reconciliation-verification.sh
+--
+-- Run (psql): psql "<conn>" -X -v ON_ERROR_STOP=1 -v watch_ids=<prefix1>,<prefix2> -f scripts/ops/w14-w15-reconciliation.sql
+-- watch_ids is optional; without it only wallets with a discrepancy are listed.
+\if :{?watch_ids}
+\else
+\set watch_ids ''
+\endif
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
@@ -90,7 +99,7 @@ org_dup AS (
 ),
 org_flag AS (
   SELECT organizer_id FROM org_chk
-   WHERE cardinality(issues) > 0 OR mid IN ('91b0afb4', 'dfca505f')
+   WHERE cardinality(issues) > 0 OR mid = ANY (string_to_array(NULLIF(:'watch_ids', ''), ','))
   UNION
   SELECT organizer_id FROM org_dup
 ),
@@ -149,7 +158,7 @@ r(o, section, item, status, detail) AS (
                 COALESCE(SUM(ledger_gap), 0), COALESCE(SUM(pending_gap), 0), COALESCE(SUM(hold_gap), 0), COALESCE(SUM(adjustments), 0))
     FROM org_chk
   UNION ALL
-  -- 3. W14 per wallet (flagged, plus the two recorded wallets)
+  -- 3. W14 per wallet (flagged, plus any in watch_ids)
   SELECT 3, 'w14_wallet', c.mid,
          CASE WHEN cardinality(c.issues) = 0 THEN 'RECONCILED' ELSE array_to_string(c.issues, ',') END,
          format('balance=%s pending=%s on_hold=%s ledger_net=%s ledger_gap=%s (positive: ledger explains more than the wallet holds; negative: wallet holds more than the ledger explains) | open_requests=%s pending_gap=%s open_holds=%s hold_gap=%s | earned_counter=%s ledger_earning_credits=%s earned_minus_credits=%s | withdrawn_counter=%s ledger_net_payouts=%s | adjustment_rows=%s ledger_rows=%s',
