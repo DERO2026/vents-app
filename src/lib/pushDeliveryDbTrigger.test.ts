@@ -117,17 +117,26 @@ describe('killed-app iOS delivery: every FCM send site sets an explicit apns blo
     expect(sendSrc).toMatch(apnsBlockRe);
   });
 
-  it('api/_lib/pushDelivery.ts (deliverPendingPushesForUser, the real-world transactional path)', () => {
-    expect(pushDeliverySrc).toMatch(apnsBlockRe);
+  // pushDelivery.ts and cron/run.ts now share api/_lib/fcmPayload.ts's
+  // buildFcmMessage (N-01/N-09), so the apns block is asserted on what that
+  // builder actually returns, and both senders must use it.
+  it('api/_lib/pushDelivery.ts and api/cron/run.ts build every message with buildFcmMessage', () => {
+    expect(pushDeliverySrc).toMatch(/message: buildFcmMessage\(/);
+    expect(cronRunSrc).toMatch(/message: buildFcmMessage\(/);
   });
 
-  it('api/cron/run.ts (the daily bulk sweep)', () => {
-    expect(cronRunSrc).toMatch(apnsBlockRe);
-  });
-
-  it('every apns block sits alongside the existing android block, not replacing it', () => {
-    for (const src of [sendSrc, pushDeliverySrc, cronRunSrc]) {
-      expect(src).toMatch(/android: \{ priority: 'high', notification: \{ sound: 'default' \} \},\s*\n[\s\S]{0,600}apns: \{/);
+  it('buildFcmMessage sets apns-priority 10 + content-available alongside the android high-priority block', async () => {
+    const { buildFcmMessage } = await import('../../api/_lib/fcmPayload');
+    for (const push_data of [null, { screen: 'chat', userId: '0000000a-0000-0000-0000-00000000000a' }]) {
+      const m = buildFcmMessage({ token: 't', title: 'x', body: 'y', push_data });
+      expect(m.apns.headers['apns-priority']).toBe('10');
+      expect(m.apns.payload).toEqual({ aps: { 'content-available': 1, sound: 'default' } });
+      expect(m.android.priority).toBe('high');
+      expect(m.android.notification.sound).toBe('default');
     }
+  });
+
+  it('api/push/send.ts keeps its apns block alongside its android block', () => {
+    expect(sendSrc).toMatch(/android: \{ priority: 'high', notification: \{ sound: 'default' \} \},\s*\n[\s\S]{0,600}apns: \{/);
   });
 });

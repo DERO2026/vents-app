@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import { callProjectAdminRpc, callProjectAdminTableRpc } from '../_lib/projectAdminDb.js';
 import { refuseInPreview } from '../_lib/previewGuard.js';
-import { classifyFcmFailure, toFcmData } from '../_lib/fcmPayload.js';
+import { buildFcmMessage, classifyFcmFailure } from '../_lib/fcmPayload.js';
 
 // ─── Daily notification safety-net sweep (Vercel Cron) ────────────────────
 // PREVIOUS root cause of hours-late push delivery: this daily sweep used to
@@ -204,27 +204,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // FCM's `data` payload must be flat string->string — App.tsx's
     // pushActionRef reads eventId/userId/screen directly off this object.
-    const data = toFcmData(row.push_data);
 
     const resp = await fetch(endpoint, {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: {
-          token: row.token,
-          notification: { title: row.title, body: row.body || '' },
-          data,
-          android: { priority: 'high', notification: { sound: 'default' } },
-          // Without an explicit apns block, FCM sends this to APNs at
-          // normal priority with no content-available flag -- delivery to
-          // a fully killed (not just backgrounded) iOS app is then
-          // unreliable/delayed, since iOS deprioritizes waking a
-          // terminated app for a normal-priority push. apns-priority 10 +
-          // content-available:1 matches the android high-priority
-          // treatment above.
-          apns: { headers: { 'apns-priority': '10' }, payload: { aps: { 'content-available': 1, sound: 'default' } } },
-        },
-      }),
+      body: JSON.stringify({ message: buildFcmMessage({ ...row, token: row.token }) }),
     });
 
     if (resp.ok) { sent++; toMark.add(row.notification_id); return; }

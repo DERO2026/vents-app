@@ -31,3 +31,23 @@ describe('toFcmData', () => {
     expect(isReservedFcmDataKey('fromUserId')).toBe(false);
   });
 });
+
+import { buildFcmMessage, chatCollapseKey } from './fcmPayload';
+describe('chat pushes collapse per sender', () => {
+  const U = '0000000a-0000-0000-0000-00000000000A';
+  it('chat push carries an Android tag and APNs collapse id for the sender', () => {
+    const m = buildFcmMessage({ token: 't', title: 'Ada', body: 'hi', push_data: { screen: 'chat', userId: U } });
+    expect(m.android.notification).toMatchObject({ tag: `chat-${U.toLowerCase()}`, sound: 'default' });
+    expect(m.apns.headers).toMatchObject({ 'apns-collapse-id': `chat-${U.toLowerCase()}`, 'apns-priority': '10' });
+    expect(m.data).toEqual({ screen: 'chat', userId: U });
+  });
+  it('other pushes do not collapse', () => {
+    const m = buildFcmMessage({ token: 't', title: 'Sale', body: null, push_data: { screen: 'sales-analytics', eventId: 'e' } });
+    expect(m.android.notification).not.toHaveProperty('tag');
+    expect(m.apns.headers).not.toHaveProperty('apns-collapse-id');
+    expect(m.notification.body).toBe('');
+  });
+  it('a malformed userId never becomes a collapse key', () => {
+    expect(chatCollapseKey({ screen: 'chat', userId: 'x'.repeat(200) })).toBeNull();
+  });
+});

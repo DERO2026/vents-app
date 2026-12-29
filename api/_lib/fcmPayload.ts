@@ -72,3 +72,31 @@ export function classifyFcmFailure(httpStatus: number, errJson: any): FcmFailure
   }
   return { action: 'retry', code };
 }
+
+/** One conversation = one tray entry: chat pushes from the same sender
+ * replace each other (Android notification tag, APNs collapse id) instead of
+ * stacking one entry per message. Every message is still in the app. */
+export function chatCollapseKey(pushData: Record<string, unknown> | null | undefined): string | null {
+  if (!pushData || pushData.screen !== 'chat') return null;
+  const uid = typeof pushData.userId === 'string' ? pushData.userId : '';
+  return /^[0-9a-f-]{36}$/i.test(uid) ? `chat-${uid.toLowerCase()}` : null;
+}
+
+/** The FCM v1 message both senders send. */
+export function buildFcmMessage(row: { token: string; title: string; body: string | null; push_data: Record<string, unknown> | null }) {
+  const collapse = chatCollapseKey(row.push_data);
+  return {
+    token: row.token,
+    notification: { title: row.title, body: row.body || '' },
+    data: toFcmData(row.push_data),
+    android: { priority: 'high', notification: { sound: 'default', ...(collapse ? { tag: collapse } : {}) } },
+    // Without an explicit apns block, FCM sends this to APNs at normal
+    // priority with no content-available flag -- delivery to a fully killed
+    // iOS app is then unreliable/delayed. apns-priority 10 +
+    // content-available:1 matches the android high-priority treatment.
+    apns: {
+      headers: { 'apns-priority': '10', ...(collapse ? { 'apns-collapse-id': collapse } : {}) },
+      payload: { aps: { 'content-available': 1, sound: 'default' } },
+    },
+  };
+}
