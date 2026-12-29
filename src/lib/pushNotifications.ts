@@ -37,6 +37,9 @@ let registered = false;
 // were first attached. Read via this module-level variable instead of
 // closing over a userId parameter.
 let currentUserId: string | null = null;
+// This device's FCM token as last registered, so sign-out can remove just
+// this device's row (see unregisterPushNotifications).
+let currentToken: string | null = null;
 
 /** Analytics passthrough kept for existing call sites (was PushAlert tracking). */
 export function trackPushEvent(eventName: string, properties?: Record<string, string>) {
@@ -72,6 +75,7 @@ export function triggerPushDelivery(userId: string | null | undefined): void {
 }
 
 async function persistToken(userId: string, token: string) {
+  currentToken = token;
   try {
     const { error } = await supabase.rpc('register_push_token' as any, {
       p_user_id: userId,
@@ -181,19 +185,35 @@ export async function registerPushNotifications(userId: string): Promise<void> {
   }
 }
 
-/** Remove this device's token on logout so it stops receiving pushes. */
+/** Remove this device's token on logout so it stops receiving pushes.
+ * Only this device's token: the old call (remove_push_tokens_for_user)
+ * deleted every device's token, so signing out on one phone switched off
+ * push on the user's other devices. remove_my_push_token (migration 0269)
+ * deletes one token; until 0269 is applied, or if this device's token is
+ * not known, it falls back to the old call (which still keeps a signed-out
+ * device from receiving this user's pushes). Must run before signOut(). */
 export async function unregisterPushNotifications(userId: string): Promise<void> {
   if (!isNative || !userId) return;
   try {
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+    let token = currentToken;
+    if (!token) {
+      try { token = (await FirebaseMessaging.getToken()).token || null; } catch { token = null; }
+    }
     await FirebaseMessaging.removeAllListeners();
-    // deleteToken() also unregisters the device from FCM server-side, not
-    // just detaching local listeners — a suspended/logged-out device should
-    // stop receiving pushes immediately, not just stop reacting to them.
-    try { await FirebaseMessaging.deleteToken(); } catch { /* best-effort */ }
     registered = false;
     currentUserId = null;
-    // Best-effort server cleanup; the token itself is device-scoped.
-    try { await supabase.rpc('remove_push_tokens_for_user' as any, { p_user_id: userId }); } catch { /* ignore */ }
+    currentToken = null;
+    let removedOne = false;
+    if (token) {
+      try {
+        const { error } = await supabase.rpc('remove_my_push_token' as any, { p_token: token });
+        removedOne = !error;
+      } catch { removedOne = false; }
+    }
+    if (!removedOne) {
+      try { await supabase.rpc('remove_push_tokens_for_user' as any, { p_user_id: userId }); } catch { /* ignore */ }
+    }
+    try { await FirebaseMessaging.deleteToken(); } catch { /* best-effort */ }
   } catch { /* ignore */ }
 }
