@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { lockRemainingMs, recordCredentialFailure, recordLoginSuccess, lockMessage } from '../../lib/loginBackoff';
+import { serverLockRemainingMs, serverRecordCredentialFailure, serverRecordLoginSuccess } from '../../lib/serverLoginBackoff';
 import { RepresentativeInviteBanner } from './work/RepresentativeInviteBanner';
 import { ArrowLeft, Eye, EyeOff, Mail, Lock, User, AlertCircle, MapPin, X, ChevronRight, ChevronDown, Check, ShieldCheck } from 'lucide-react';
 import { PhoneInput } from './PhoneInput';
@@ -1168,7 +1169,8 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
 
         // AUTH-08: client backoff after repeated wrong passwords (the server
         // rate limit below still applies independently).
-        const backoffMs = lockRemainingMs(email.trim());
+        // The server copy (0260) is what survives clearing app storage.
+        const backoffMs = Math.max(lockRemainingMs(email.trim()), await serverLockRemainingMs(email.trim()));
         if (backoffMs > 0) throw new Error(lockMessage(backoffMs));
 
         await checkAuthRateLimit('login', email.trim().toLowerCase());
@@ -1218,6 +1220,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
         const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
         if (error) throw error;
         recordLoginSuccess(email.trim());
+        void serverRecordLoginSuccess(email.trim());
 
         if (data?.user) {
           // Explicit column list, NOT select('*') -- deliberately excludes
@@ -1408,7 +1411,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
         // AUTH-08: only a genuine credential rejection counts toward backoff;
         // network/server failures and lookup outages never do.
         if (msgL.includes('invalid login credentials') && !(err instanceof LoginLookupError)) {
-          const lock = recordCredentialFailure(email.trim());
+          const lock = Math.max(recordCredentialFailure(email.trim()), await serverRecordCredentialFailure(email.trim()));
           if (lock > 0) { setErrorMessage(lockMessage(lock)); return; }
         }
         // ROOT-CAUSE FIX: a username-lookup failure (network/RPC error, not

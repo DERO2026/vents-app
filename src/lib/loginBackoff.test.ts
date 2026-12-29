@@ -78,8 +78,9 @@ describe('AUTH-08 wiring in AuthScreen (static, repo convention for this screen)
     expect(src).toMatch(/signInWithPassword\(\{ email: loginEmail, password \}\);\s*if \(error\) throw error;\s*recordLoginSuccess\(email\.trim\(\)\);/);
   });
   it('counts only a genuine credential rejection, never lookup/network failures', () => {
-    const block = src.match(/if \(msgL\.includes\('invalid login credentials'\) && !\(err instanceof LoginLookupError\)\) \{\s*const lock = recordCredentialFailure/);
+    const block = src.match(/if \(msgL\.includes\('invalid login credentials'\) && !\(err instanceof LoginLookupError\)\) \{\s*const lock = Math\.max\(recordCredentialFailure\(email\.trim\(\)\), await serverRecordCredentialFailure\(email\.trim\(\)\)\)/);
     expect(block).toBeTruthy();
-    expect(src.match(/recordCredentialFailure\(/g)?.length).toBe(1);
+    expect(src.match(/\brecordCredentialFailure\(/g)?.length).toBe(1);
+    expect(src.match(/serverRecordCredentialFailure\(/g)?.length).toBe(1);
   });
 });
