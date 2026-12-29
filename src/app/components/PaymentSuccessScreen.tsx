@@ -5,7 +5,7 @@ import { CheckCircle, Download, Share2, Link as LinkIcon, Home, Calendar, MapPin
 import { PurchasedTicket } from './types';
 import { ticketDisplayCode } from '../../lib/ticketCode';
 import { formatPrice } from './data';
-import confetti from 'canvas-confetti';
+import { celebrate } from '../../lib/celebrate';
 import QRCodeLib from 'qrcode';
 import { useSignedTicketToken } from '../../lib/ticketToken';
 import { renderTicketImage, saveTicketToGallery } from '../../lib/ticketImage';
@@ -181,15 +181,17 @@ export function PaymentSuccessScreen({ ticket, onViewTickets, onGoHome }: Paymen
     firedRef.current = true;
 
     const colors = [ventsColors.accent, ventsColors.accent, ventsColors.accent, ventsColors.accentSoft, ventsColors.pending];
-    confetti({
+    // A11Y-020: with reduced motion the first burst is skipped, and so is
+    // the follow-up.
+    if (!celebrate({
       particleCount: 120,
       spread: 80,
       origin: { y: 0.4 },
       colors,
-    });
+    })) return;
     setTimeout(() => {
-      confetti({ particleCount: 60, spread: 50, origin: { y: 0.5, x: 0.2 }, colors });
-      confetti({ particleCount: 60, spread: 50, origin: { y: 0.5, x: 0.8 }, colors });
+      celebrate({ particleCount: 60, spread: 50, origin: { y: 0.5, x: 0.2 }, colors });
+      celebrate({ particleCount: 60, spread: 50, origin: { y: 0.5, x: 0.8 }, colors });
     }, 400);
   }, []);
 

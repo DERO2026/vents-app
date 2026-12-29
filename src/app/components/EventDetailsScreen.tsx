@@ -1319,7 +1319,7 @@ export function EventDetailsScreen({
       )}
 
       {bookingError && (
-        <div style={{ position: 'absolute', left: '16px', right: '16px', bottom: '88px', zIndex: 20 }}>
+        <div role="alert" style={{ position: 'absolute', left: '16px', right: '16px', bottom: '88px', zIndex: 20 }}>
           <div style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: '12px', padding: '10px 14px', color: ventsColors.error, fontSize: '13px', fontWeight: 600 }}>
             {bookingError}
           </div>

@@ -1,4 +1,5 @@
 import { ventsColors, ventsTypography } from '../../lib/ventsDesignTokens';
+
 import { flyerScrim } from '../../lib/flyerScrim';
 import { rowShowsAttendanceCount } from '../../lib/attendanceVisibility';
 import { useState, useEffect, memo, useMemo, useRef, useCallback } from 'react';
@@ -1899,9 +1900,13 @@ export function HomeScreen({
             { label: 'Free Events', icon: Gift, onClick: () => setPriceFilter(priceFilter === 'free' ? 'all' : 'free') },
           ].map(({ label, icon: Icon, onClick }) => {
             const active = (label === 'This Weekend' && activeCategory === 'week') || (label === 'Free Events' && priceFilter === 'free');
+            // A11Y-013: the two filter chips are toggles; the other two jump
+            // to a section and have no on/off state to announce.
+            const isToggle = label === 'This Weekend' || label === 'Free Events';
             return (
               <button
                 key={label}
+                aria-pressed={isToggle ? active : undefined}
                 onClick={onClick}
                 style={{
                   display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0,
@@ -1919,6 +1924,8 @@ export function HomeScreen({
 
           <button
             onClick={openFilterSheet}
+            aria-haspopup="dialog"
+            aria-label={hasActiveFilters ? 'Filters, some applied' : 'Filters'}
             style={{
               display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0,
               background: hasActiveFilters ? 'rgba(168,85,247,0.16)' : 'rgba(255,255,255,0.08)',
@@ -2286,6 +2293,7 @@ export function HomeScreen({
                   return (
                     <button
                       key={cat.id}
+                      aria-pressed={active}
                       onClick={() => setTempCategory(active && cat.id !== 'all' ? 'all' : cat.id)}
                       style={{
                         height: '38px', padding: '0 16px', borderRadius: '9999px', fontSize: '14px',

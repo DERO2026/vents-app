@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTabs } from '../../lib/useTabs';
 import { flyerScrim } from '../../lib/flyerScrim';
 import { ArrowLeft, MapPin, Tag, Zap, MessageCircle, Check, Bookmark, Share2, Link as LinkIcon } from 'lucide-react';
 import { shareLink } from '../../lib/shareLink';
@@ -98,6 +99,7 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
   // SV3 handoff: Services/About/Reviews tab strip. Purely a view switch
   // over data this screen already fetches -- no new data source.
   const [activeTab, setActiveTab] = useState<'services' | 'about' | 'reviews'>('services');
+  const profileTabs = useTabs(['services', 'about', 'reviews'] as const, activeTab, setActiveTab, 'provider-profile');
   const [reviews, setReviews] = useState<ProviderReviewRow[] | null>(null);
   // Share/Copy Link toast -- same transient-pill pattern as
   // UserProfileScreen's copiedToast (EventDetailsScreen/PaymentSuccessScreen/
@@ -466,7 +468,7 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
         </div>
 
         {/* Services / About / Reviews tab strip (SV3) */}
-        <div style={{ display: 'flex', margin: `0 ${servicesSpacing.lg}px ${servicesSpacing.lg}px`, borderBottom: `1px solid ${servicesColors.border}` }}>
+        <div {...profileTabs.tabListProps('Provider details')} style={{ display: 'flex', margin: `0 ${servicesSpacing.lg}px ${servicesSpacing.lg}px`, borderBottom: `1px solid ${servicesColors.border}` }}>
           {([
             { key: 'services', label: 'Services' },
             { key: 'about', label: 'About' },
@@ -474,6 +476,7 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
           ] as const).map((t) => (
             <button
               key={t.key}
+              {...profileTabs.tabProps(t.key)}
               onClick={() => setActiveTab(t.key)}
               style={{
                 flex: 1, textAlign: 'center', padding: '0 0 12px', background: 'none', border: 'none', cursor: 'pointer',
@@ -645,7 +648,7 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
           </div>
         )}
         {bookingError && (
-          <div style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: servicesRadii.md, padding: '12px 14px' }}>
+          <div role="alert" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: servicesRadii.md, padding: '12px 14px' }}>
             <p style={{ color: servicesColors.error, fontSize: '13px', fontWeight: 600, margin: 0 }}>{bookingError}</p>
           </div>
         )}

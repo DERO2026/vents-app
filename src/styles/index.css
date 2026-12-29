@@ -341,3 +341,18 @@ html.legal-scroll body {
     display: none;
   }
 }
+
+/* A11Y-020: honour the system "reduce motion" setting everywhere. CSS
+   animations and transitions finish immediately (their end state still
+   applies, so nothing is left half-visible); smooth scrolling is off.
+   Confetti is skipped in src/lib/celebrate.ts. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

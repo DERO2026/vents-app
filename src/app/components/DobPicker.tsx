@@ -28,6 +28,10 @@ export interface DobPickerProps {
   background?: string;
   borderColor?: string;
   radius?: string;
+  /** id of the visible label (e.g. "DATE OF BIRTH"); names the whole picker. */
+  labelledBy?: string;
+  /** id of the error text, read out with the field when present. */
+  describedBy?: string;
 }
 
 const MONTHS = [
@@ -58,6 +62,8 @@ export function DobPicker({
   background = ventsColors.elevated,
   borderColor = ventsColors.glassBorder,
   radius = '14px',
+  labelledBy,
+  describedBy,
 }: DobPickerProps) {
   const parsed = parseValue(value);
   const [year, setYear] = useState(parsed.year);
@@ -132,6 +138,9 @@ export function DobPicker({
 
   return (
     <div
+      role="group"
+      aria-labelledby={labelledBy}
+      aria-describedby={hasError ? describedBy : undefined}
       style={{
         width: '100%',
         maxWidth: '320px',
@@ -168,6 +177,7 @@ export function DobPicker({
           value={year}
           onChange={(e) => handleYearChange(e.target.value)}
           aria-label="Birth year"
+          aria-invalid={hasError || undefined}
           style={{
             width: '100%', height: '48px', background: 'rgba(255,255,255,0.04)',
             border: `1px solid ${isFutureYear ? 'rgba(239,68,68,0.6)' : ventsColors.border}`,
@@ -212,7 +222,7 @@ export function DobPicker({
                 aria-pressed={selected}
                 onClick={() => handleMonthSelect(m)}
                 style={{
-                  minHeight: '40px', borderRadius: '8px', fontSize: '13px', fontWeight: 700,
+                  minHeight: '44px', borderRadius: '8px', fontSize: '13px', fontWeight: 700,
                   border: `1px solid ${selected ? ventsColors.accent : ventsColors.border}`,
                   background: selected ? 'rgba(142,92,247,0.22)' : 'rgba(255,255,255,0.03)',
                   color: disabled ? 'rgba(148,163,184,0.4)' : selected ? '#FFFFFF' : '#CBD5E1',
@@ -259,7 +269,7 @@ export function DobPicker({
                 aria-pressed={selected}
                 onClick={() => handleDaySelect(d)}
                 style={{
-                  minHeight: '36px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
+                  minHeight: '44px', borderRadius: '8px', fontSize: '12px', fontWeight: 700,
                   border: `1px solid ${selected ? ventsColors.accent : ventsColors.border}`,
                   background: selected ? 'rgba(142,92,247,0.22)' : 'rgba(255,255,255,0.03)',
                   color: disabled ? 'rgba(148,163,184,0.4)' : selected ? '#FFFFFF' : '#CBD5E1',

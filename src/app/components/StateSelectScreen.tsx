@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { MapPin, ChevronRight, Check } from 'lucide-react';
 import { VentsLogo } from './VentsLogo';
 import { Event } from './types';
@@ -65,6 +65,23 @@ interface StateSelectScreenProps {
 
 export function StateSelectScreen({ onContinue, selectedStateName }: StateSelectScreenProps) {
   const [selected, setSelected] = useState<string>(selectedStateName || '');
+  // Sign-in a11y: the state list is a radio group (one choice). Arrow keys
+  // move and select; Tab enters at the selected (or first) state.
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const onRadioKey = (e: KeyboardEvent, i: number) => {
+    const last = NIGERIA_STATES.length - 1;
+    let to: number | null = null;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') to = i === last ? 0 : i + 1;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') to = i === 0 ? last : i - 1;
+    else if (e.key === 'Home') to = 0;
+    else if (e.key === 'End') to = last;
+    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setSelected(NIGERIA_STATES[i].name); return; }
+    if (to === null) return;
+    e.preventDefault();
+    setSelected(NIGERIA_STATES[to].name);
+    rowRefs.current[to]?.focus();
+  };
+  const focusIndex = Math.max(0, NIGERIA_STATES.findIndex((st) => st.name === selected));
 
   const selectedState = NIGERIA_STATES.find((s) => s.name === selected);
 
@@ -90,6 +107,7 @@ export function StateSelectScreen({ onContinue, selectedStateName }: StateSelect
           <VentsLogo size={32} />
         </div>
         <h1
+          id="state-select-heading"
           style={{
             color: '#F0F0FF',
             fontSize: '26px',
@@ -116,12 +134,18 @@ export function StateSelectScreen({ onContinue, selectedStateName }: StateSelect
           scrollbarWidth: 'none',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {NIGERIA_STATES.map((state) => {
+        <div role="radiogroup" aria-labelledby="state-select-heading" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {NIGERIA_STATES.map((state, i) => {
             const isSelected = selected === state.name;
             return (
               <div
                 key={state.name}
+                ref={(el) => { rowRefs.current[i] = el; }}
+                role="radio"
+                aria-checked={isSelected}
+                aria-label={`${state.name}, ${state.city}. ${state.events}+ events`}
+                tabIndex={i === focusIndex ? 0 : -1}
+                onKeyDown={(e) => onRadioKey(e, i)}
                 onClick={() => setSelected(state.name)}
                 style={{
                   background: isSelected ? 'rgba(168,85,247,0.12)' : '#131629',
@@ -147,6 +171,7 @@ export function StateSelectScreen({ onContinue, selectedStateName }: StateSelect
                     fontSize: '22px',
                     flexShrink: 0,
                   }}
+                  aria-hidden="true"
                 >
                   {state.emoji}
                 </div>
@@ -210,6 +235,7 @@ export function StateSelectScreen({ onContinue, selectedStateName }: StateSelect
         <button
           onClick={() => selectedState && onContinue(selectedState)}
           disabled={!selected}
+          aria-describedby={!selected ? 'state-select-hint' : undefined}
           style={{
             width: '100%',
             background: selected
@@ -235,6 +261,7 @@ export function StateSelectScreen({ onContinue, selectedStateName }: StateSelect
           {selected ? `Continue with ${selected}` : 'Select your state'}
           {selected && <ChevronRight size={16} />}
         </button>
+        {!selected && <span id="state-select-hint" className="sr-only">Choose your state above to continue.</span>}
       </div>
     </div>
   );

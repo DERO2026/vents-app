@@ -9,7 +9,7 @@ import {
 import { AttendanceVisibilityToggle } from './AttendanceVisibilityToggle';
 import { sanitize } from '../../lib/sanitize';
 import { eventCreateSchema, firstValidationError } from '../../lib/schemas';
-import confetti from 'canvas-confetti';
+import { celebrate } from '../../lib/celebrate';
 import { haptics } from '../../lib/haptics';
 import { ImageCropperModal } from './ImageCropperModal';
 import { EVENT_CARD_ASPECT } from '../../lib/eventCardAspect';
@@ -687,7 +687,7 @@ export function CreateEventScreen({ currentUser, onBack, onCreated, editEventId,
         };
         if (eventStatus === 'live' || eventStatus === 'coming_soon') {
           haptics.success();
-          confetti({ particleCount: 150, spread: 75, origin: { y: 0.6 } });
+          celebrate({ particleCount: 150, spread: 75, origin: { y: 0.6 } });
           publishedEventRef.current = createdEvent;
           setPublished(true);
         } else {
@@ -809,7 +809,7 @@ export function CreateEventScreen({ currentUser, onBack, onCreated, editEventId,
         // auto-redirect. The user explicitly chooses when to leave via the
         // "Return to Home Page" button (handleReturnHome).
         haptics.success();
-        confetti({ particleCount: 150, spread: 75, origin: { y: 0.6 } });
+        celebrate({ particleCount: 150, spread: 75, origin: { y: 0.6 } });
         publishedEventRef.current = createdEvent;
         setPublished(true);
       } else {
@@ -1271,7 +1271,7 @@ export function CreateEventScreen({ currentUser, onBack, onCreated, editEventId,
         }}
       >
         {errorMessage && (
-          <div
+          <div role="alert"
             style={{
               display: 'flex',
               alignItems: 'center',

@@ -102,7 +102,7 @@ function Field({
         />
       </div>
       {error && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '4px' }}>
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '4px' }}>
           <AlertCircle size={11} color={ventsColors.error} />
           <span style={{ color: ventsColors.error, fontSize: '11px' }}>{error}</span>
         </div>
@@ -1047,7 +1047,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
       <div className="checkout-summary-panel">
 
         {!isFreeOrder && quoteState.status === 'unavailable' && (
-          <div data-testid="checkout-quote-unavailable" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 12px' }}>
+          <div id="checkout-quote-unavailable" role="alert" data-testid="checkout-quote-unavailable" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 12px' }}>
             <AlertCircle size={14} color="#EF4444" />
             <span style={{ color: '#EF4444', fontSize: '13px' }}>{QUOTE_UNAVAILABLE_MESSAGE}</span>
           </div>
@@ -1060,7 +1060,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
         )}
 
         {payError && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 12px' }}>
+          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 12px' }}>
             <AlertCircle size={14} color={ventsColors.error} />
             <span style={{ color: ventsColors.error, fontSize: '13px' }}>{payError}</span>
           </div>
@@ -1069,8 +1069,18 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
         {(() => {
           const walletInsufficient = payMode === 'self' && paymentMethod === 'wallet' && walletBalanceKobo != null && !hasSufficientWalletBalance;
           const disabled = paymentLoading || !quoteReady;
+          // A11Y-025: a disabled Pay button says why.
+          const disabledReason = paymentLoading ? null
+            : !quoteReady ? (quoteState.status === 'unavailable' ? 'checkout-quote-unavailable' : 'checkout-pay-reason')
+            : null;
           return (
+            <>
+            {disabledReason === 'checkout-pay-reason' && (
+              <span id="checkout-pay-reason" className="sr-only">Calculating your total. Pay will be available in a moment.</span>
+            )}
             <button
+              aria-describedby={disabledReason ?? undefined}
+              aria-busy={paymentLoading || undefined}
               onClick={() => { if (walletInsufficient) { setShowInsufficientSheet(true); return; } handlePay(); }}
               disabled={disabled}
               style={{
@@ -1111,13 +1121,14 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
                 </>
               )}
             </button>
+            </>
           );
         })()}
         <p style={{ fontSize: '11px', color: ventsColors.ink3, textAlign: 'center', marginTop: '8px', marginBottom: '0' }}>
           By purchasing you agree to our{' '}
-          <span onClick={() => openExternalUrl('https://getvents.com/refunds')} style={{ color: ventsColors.accentSoft, cursor: 'pointer' }}>Refund Policy</span>
+          <button type="button" onClick={() => openExternalUrl('https://getvents.com/refunds')} style={{ color: ventsColors.accentSoft, cursor: 'pointer', background: 'none', border: 'none', padding: 0, font: 'inherit', textDecoration: 'underline' }}>Refund Policy</button>
           {' '}and{' '}
-          <span onClick={() => openExternalUrl('https://getvents.com/terms')} style={{ color: ventsColors.accentSoft, cursor: 'pointer' }}>Terms of Service</span>
+          <button type="button" onClick={() => openExternalUrl('https://getvents.com/terms')} style={{ color: ventsColors.accentSoft, cursor: 'pointer', background: 'none', border: 'none', padding: 0, font: 'inherit', textDecoration: 'underline' }}>Terms of Service</button>
         </p>
       </div>
 

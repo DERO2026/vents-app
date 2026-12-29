@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useTabs } from '../../lib/useTabs';
 import { flyerScrim } from '../../lib/flyerScrim';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { Ticket, Calendar, MapPin, QrCode, RefreshCw, Send, Check, X, Clock, AlertCircle, CheckCircle, XCircle, Ban } from 'lucide-react';
@@ -106,6 +107,7 @@ function TransferEmptyState({ text }: { text: string }) {
 
 export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefresh, currentUserId, currentUserEmail, refreshSignal, focusTransfersSignal, focusTicket, onExploreEvents }: MyTicketsScreenProps) {
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'transfers'>('upcoming');
+  const ticketTabs = useTabs(['upcoming', 'past', 'transfers'] as const, activeTab, (t) => { haptics.light(); setActiveTab(t); }, 'my-tickets');
   const [refreshing, setRefreshing] = useState(false);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -582,7 +584,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
           Transfers (the export's own "needs attention" marker) shown only
           when something is actually pending, rather than a bare count. */}
       <div style={{ padding: '20px 20px 14px' }}>
-        <div
+        <div {...ticketTabs.tabListProps('My tickets')}
           style={{
             display: 'flex',
             background: 'rgba(255,255,255,0.06)',
@@ -595,6 +597,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
           {(['upcoming', 'past', 'transfers'] as const).map((tab) => (
             <button
               key={tab}
+              {...ticketTabs.tabProps(tab)}
               onClick={() => { haptics.light(); setActiveTab(tab); }}
               style={{
                 flex: 1,
@@ -615,7 +618,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
             >
               {tab === 'upcoming' ? 'Upcoming' : tab === 'past' ? 'Past' : 'Transfers'}
               {tab === 'transfers' && (incomingPending.length + outgoingPending.length) > 0 && (
-                <span style={{ width: '7px', height: '7px', borderRadius: '99px', background: ventsColors.accent, display: 'block' }} />
+                <span aria-label="new" role="img" style={{ width: '7px', height: '7px', borderRadius: '99px', background: ventsColors.accent, display: 'block' }} />
               )}
             </button>
           ))}

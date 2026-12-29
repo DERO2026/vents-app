@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useTabs } from '../../lib/useTabs';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { useDesktopWideShell } from '../../lib/useDesktopWideShell';
 import {
@@ -42,6 +43,7 @@ export function OrganizerDashboard({
 }: OrganizerDashboardProps) {
   useDesktopWideShell();
   const [activeTab, setActiveTab] = useState<'live' | 'drafts' | 'past'>('live');
+  const dashTabs = useTabs(['live', 'drafts', 'past'] as const, activeTab, setActiveTab, 'organizer-events');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -709,7 +711,7 @@ export function OrganizerDashboard({
         </button>
 
         {/* Event Management Tabs */}
-        <div
+        <div {...dashTabs.tabListProps('Your events')}
           style={{
             display: 'flex',
             borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
@@ -723,6 +725,7 @@ export function OrganizerDashboard({
             return (
               <button
                 key={tab}
+                {...dashTabs.tabProps(tab)}
                 onClick={() => setActiveTab(tab)}
                 style={{
                   background: 'none',

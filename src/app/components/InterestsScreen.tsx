@@ -69,6 +69,7 @@ export function InterestsScreen({ userId, onDone }: InterestsScreenProps) {
           Personalize your feed
         </p>
         <h1
+          id="interests-heading"
           style={{
             margin: 0,
             color: ventsColors.white,
@@ -90,6 +91,8 @@ export function InterestsScreen({ userId, onDone }: InterestsScreenProps) {
       {/* Interest cards */}
       <div style={{ flex: 1, overflowY: 'auto', padding: `10px 20px calc(${ctaBarHeight || 140}px + 16px)`, scrollbarWidth: 'none' }}>
         <div
+          role="group"
+          aria-labelledby="interests-heading"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(2, 1fr)',
@@ -101,6 +104,12 @@ export function InterestsScreen({ userId, onDone }: InterestsScreenProps) {
             return (
               <div
                 key={cat.id}
+                // A11Y-024: each card is a checkbox (multi-select): reachable
+                // by Tab, toggled with Space/Enter, state announced.
+                role="checkbox"
+                aria-checked={isSelected}
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(cat.id); } }}
                 onClick={() => toggle(cat.id)}
                 style={{
                   minHeight: '84px',
@@ -132,6 +141,7 @@ export function InterestsScreen({ userId, onDone }: InterestsScreenProps) {
                     fontSize: '18px',
                     flexShrink: 0,
                   }}
+                  aria-hidden="true"
                 >
                   {cat.icon}
                 </div>

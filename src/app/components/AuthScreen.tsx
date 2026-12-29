@@ -206,7 +206,7 @@ function InputRow({
         {right}
       </div>
       {error && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '5px', paddingLeft: '4px' }}>
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '5px', paddingLeft: '4px' }}>
           <AlertCircle size={12} color="#EF4444" />
           <span style={{ color: '#EF4444', fontSize: '11px' }}>{error}</span>
         </div>
@@ -266,7 +266,7 @@ function LabeledField({
         {right}
       </div>
       {error && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', paddingLeft: '4px' }}>
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '5px', paddingLeft: '4px' }}>
           <AlertCircle size={12} color="#EF4444" />
           <span style={{ color: '#EF4444', fontSize: '11px' }}>{error}</span>
         </div>
@@ -330,6 +330,18 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  // Sign-in a11y: the visible countdown ticks every second, but screen
+  // readers get one stable name for the whole cooldown and ONE polite
+  // announcement when resending becomes possible again.
+  const [cooldownStartSeconds, setCooldownStartSeconds] = useState(0);
+  const [resendReadyNotice, setResendReadyNotice] = useState('');
+  const prevCooldownRef = useRef(0);
+  useEffect(() => {
+    const prev = prevCooldownRef.current;
+    if (prev <= 0 && resendCooldown > 0) { setCooldownStartSeconds(resendCooldown); setResendReadyNotice(''); }
+    if (prev > 0 && resendCooldown <= 0) setResendReadyNotice('You can resend the code now.');
+    prevCooldownRef.current = resendCooldown;
+  }, [resendCooldown]);
   // Set only for the "Email already exists" case thrown by our own
   // check_user_exists pre-check (line ~917 below), which -- unlike
   // Supabase's own signUp() duplicate-email error -- only ever fires for an
@@ -1785,7 +1797,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
             </div>
 
             {errorMessage && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', background: 'rgba(248,113,113,0.09)', border: '1px solid rgba(248,113,113,0.3)', borderRadius: '14px', padding: '16px', marginBottom: '20px' }}>
+              <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', background: 'rgba(248,113,113,0.09)', border: '1px solid rgba(248,113,113,0.3)', borderRadius: '14px', padding: '16px', marginBottom: '20px' }}>
                 <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#F87171', color: '#1a0808', fontSize: '13px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>!</span>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <span style={{ fontSize: '15px', fontWeight: 700, color: '#FCA5A5' }}>That code isn't right</span>
@@ -1944,7 +1956,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
             </div>
 
             {errorMessage && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px' }}>
+              <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '12px', padding: '12px 16px', marginBottom: '20px' }}>
                 <AlertCircle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span style={{ color: '#EF4444', fontSize: '13px', lineHeight: 1.4 }}>{errorMessage}</span>
               </div>
@@ -2063,7 +2075,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
             </div>
 
             {errorMessage && (
-              <div
+              <div role="alert"
                 style={{
                   display: 'flex',
                   alignItems: 'flex-start',
@@ -2144,6 +2156,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
               <button
                 onClick={handleResendCode}
                 disabled={resending || resendCooldown > 0}
+                aria-label={resending ? 'Sending code' : resendCooldown > 0 ? `Resend code, available in ${cooldownStartSeconds} seconds` : 'Resend code'}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -2151,11 +2164,14 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
                   fontSize: '15px',
                   cursor: (resending || resendCooldown > 0) ? 'not-allowed' : 'pointer',
                   fontWeight: 700,
-                  padding: 0,
+                  padding: '0 4px',
+                  minHeight: '44px',
+                  minWidth: '44px',
                 }}
               >
                 {resending ? 'Sending…' : resendCooldown > 0 ? `Resend in 0:${resendCooldown.toString().padStart(2, '0')}` : 'Resend code'}
               </button>
+              <span className="sr-only" aria-live="polite" data-testid="resend-ready-notice">{resendReadyNotice}</span>
             </div>
 
             <button
@@ -2240,7 +2256,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
             )}
 
             {errorMessage && (
-              <div
+              <div role="alert"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -2367,10 +2383,12 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
               )}
               {mode === 'signup' && (
                 <div style={{ width: '100%', maxWidth: '100%' }}>
-                  <label style={{ display: 'block', color: '#94A3B8', fontSize: '12px', fontWeight: 600, marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  <label id="signup-dob-label" style={{ display: 'block', color: '#94A3B8', fontSize: '12px', fontWeight: 600, marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                     DATE OF BIRTH
                   </label>
                   <DobPicker
+                    labelledBy="signup-dob-label"
+                    describedBy="signup-dob-error"
                     value={dob}
                     hasError={!!dobError}
                     background={FIELD_BG}
@@ -2386,7 +2404,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
                       }
                     }}
                   />
-                  {dobError && <p style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>{dobError}</p>}
+                  {dobError && <p id="signup-dob-error" role="alert" style={{ color: '#EF4444', fontSize: '11px', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>{dobError}</p>}
                 </div>
               )}
               {mode === 'login' ? (

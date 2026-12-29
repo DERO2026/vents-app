@@ -1183,7 +1183,7 @@ function ProfileDetailsScreen({ currentUser, onBack, onProfileUpdated, onDeleteA
             </div>
 
             {errorMessage && (
-              <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '12px', padding: '12px', marginBottom: '16px', color: '#EF4444', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '12px', padding: '12px', marginBottom: '16px', color: '#EF4444', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <span>{errorMessage}</span>
                 {(pendingAvatarBlob || pendingCoverBlob) && (
                   <button
@@ -1664,7 +1664,7 @@ function ChangePasswordScreen({ currentUser, onBack, onForgotPassword, onSignOut
       ) : step === 'verify' ? (
         <form onSubmit={handleVerify} style={scrollFormStyle}>
           {error && (
-            <div style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 14px' }}>
+            <div role="alert" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 14px' }}>
               <p style={{ color: '#F87171', fontSize: '13px', margin: 0 }}>{error}</p>
             </div>
           )}
@@ -1748,7 +1748,7 @@ function ChangePasswordScreen({ currentUser, onBack, onForgotPassword, onSignOut
             <p style={{ color: '#C4C9E0', fontSize: '13px', margin: 0 }}>A verification code was sent to <strong style={{ color: '#F0F0FF' }}>{currentUser?.email}</strong>. Enter it below to confirm your new password.</p>
           </div>
           {error && (
-            <div style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 14px' }}>
+            <div role="alert" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 14px' }}>
               <p style={{ color: '#F87171', fontSize: '13px', margin: 0 }}>{error}</p>
             </div>
           )}

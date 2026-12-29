@@ -1471,7 +1471,7 @@ export function PinEntrySheet({ testId, title, subtitle, value, onChange, error,
       <p style={{ fontSize: '13px', color: ventsColors.ink2, margin: '0 0 18px', lineHeight: 1.5 }}>{subtitle}</p>
       <OtpCodeBoxes length={PIN_LENGTH} value={value} onChange={onChange} hasError={!!error} autoFocus mask ariaLabel={title} />
       {error && (
-        <div data-testid={`${testId}-error`} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px' }}>
+        <div role="alert" data-testid={`${testId}-error`} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px' }}>
           <AlertCircle size={14} color={ventsColors.error} />
           <span style={{ color: ventsColors.error, fontSize: '13px' }}>{error}</span>
         </div>
