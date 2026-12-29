@@ -19,9 +19,9 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | NOT STARTED | 1 |
 | IN PROGRESS | 0 |
 | IMPLEMENTED — NOT TESTED | 0 |
-| TESTED — NOT VERIFIED | 8 |
+| TESTED — NOT VERIFIED | 13 |
 | OWNER APPROVAL REQUIRED | 16 |
-| BLOCKED | 22 |
+| BLOCKED | 17 |
 | VERIFIED COMPLETE | 0 |
 | NEEDS VERIFICATION | 21 |
 | **Total** | **68** |
@@ -79,8 +79,8 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | FIN-21 | W1 Finance | Historical 5% purchases receive the full promised refund | RECOVERED | OWNER APPROVAL REQUIRED | session record (surviving) | — | Decision recorded; execution needs separate approval | Owner decision made; no refund executed |
 | DEF-001 | W1 Checkout | Payment fix (C follow-ups); text lost | RECONSTRUCTED | BLOCKED | session record (surviving); code LOST | C | — |  |
 | DEF-002 | W1 Checkout | Payment fix (agent C 'DEF-001/002/013'); text lost | RECONSTRUCTED | BLOCKED | session record (surviving); code LOST | C | — | ID recovered from agent task name |
-| DEF-013 | W1 Checkout | Wallet payment retry: an unconfirmed Wallet payment is re-checked with the SAME reference, never re-bought (prevents a second debit) | RECONSTRUCTED | TESTED — NOT VERIFIED | branch claude/t2-def013-015-016-wallet-payments @ 87ad809 (pushed 2026-12-29); CheckoutScreen.walletRetry 4/4 (2 fail on main) | Coordinator | PR review + merge approval | Rebuilt 2026-12-29 from code evidence; ticket-ID test correction from old notes not recoverable |
-| DEF-015 | W1 Checkout | Wallet confirm call bounded at 25 s; timeout/transport failure = unconfirmed, not failed | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-def013-015-016-wallet-payments @ 87ad809 (pushed 2026-12-29); userWallet.walletConfirm 7/7 (4 fail on main), literal 25_000 asserted | Coordinator | PR review + merge approval | Service-booking wallet path not yet bounded (follow-up) |
+| DEF-013 | W1 Checkout | No second debit after leaving checkout: client pin + server request key (0267 create_pending_purchase_once, local only) + service-booking pin | RECONSTRUCTED | TESTED — NOT VERIFIED | branches claude/t2-def013-015-016-wallet-payments @ 87ad809 and claude/t2-def013-server-idempotency @ 77e6622 (pushed 2026-12-29); DB suite 29/29 on PG16.16 and PG17.12, defect reproduced without 0267, 4 mutations caught; CheckoutScreen.requestKey 5 (3 fail on 87ad809); ServiceProviderProfileScreen.walletUnconfirmed 3 (2 fail) | Coordinator | 0267 production review/preflight/approval; PR review; device test of app closure | 0267 NOT applied to production; client falls back when absent |
+| DEF-015 | W1 Checkout | Wallet confirm bounded at 25 s for tickets AND service bookings; timeout/transport failure = unconfirmed, not failed | RECOVERED | TESTED — NOT VERIFIED | 87ad809 (tickets) + 77e6622 (service bookings); userWallet.walletConfirm (+3, 2 fail on 87ad809) | Coordinator | PR review + merge approval | Service-booking timeout added 2026-12-29 |
 | DEF-016 | W1 Checkout | Failure screen never claims a payment that was not confirmed (paid / not paid / could not confirm) | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-def013-015-016-wallet-payments @ 87ad809 (pushed 2026-12-29); PaymentFailedScreen.outcome 4/4 (2 fail on main), paymentOutcome 5/5 | Coordinator | PR review + merge approval | App wiring covered by classifier unit tests only |
 | DEF-006 | W1 Checkout | Text lost; tests 4/5 fail→5/5 pass recorded | RECONSTRUCTED | BLOCKED | session record (surviving) | — | — |  |
 | DEF-023 | W1 Finance | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | BLOCKED | private record | G | See owner |  |
@@ -90,7 +90,7 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | DEF-022 | W1 Auth/Legal | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | BLOCKED | private record | A | See owner |  |
 | AUTH-06 | W1 Auth/Legal | ID confirmed; owner decisions O1–O10 pending; text lost | RECONSTRUCTED | OWNER APPROVAL REQUIRED | owner directive (user message); session record (surviving) | — | O1–O10 |  |
 | AUTH-07 | W1 Auth/Legal | Login delay (agent D) | RECONSTRUCTED | BLOCKED | session record (surviving) | D | — | Code LOST |
-| AUTH-08 | W1 Auth/Legal | Login backoff: 3 free, 30/60/120/240 s cap 5 min, decaying; network errors ignored; success resets. Client rebuilt; server migration 0260 not rebuilt | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-auth08-login-backoff @ 238f3e4; loginBackoff 10/10 (3 wiring fail on main) | Coordinator | 0260 server throttle (not rebuilt); PR review | Existing server checkAuthRateLimit retained |
+| AUTH-08 | W1 Auth/Legal | Login backoff: 3 free, 30/60/120/240 s cap 5 min, decaying; network errors ignored; success resets. Client + server migration 0260 rebuilt (local only) | RECOVERED | TESTED — NOT VERIFIED | branches claude/t2-auth08-login-backoff @ 238f3e4 and claude/t2-auth08-server-throttle @ a553939; 0260 DB suite 50/50 on PG16.16 and PG17.12, 6 mutations caught (FOR UPDATE alone shown to be an equivalent mutant); AuthScreen.serverBackoff 5 (3 fail on 238f3e4, incl. storage cleared) | Coordinator | 0260 production review/approval; enabling the Auth hook is a separate config change and needs a plan that offers it; PR review | Layer A is enforced by the app; Layer B (hook) is the only layer a direct Auth client cannot skip |
 | AUTH-09 | W1 Auth/Legal | ID confirmed by owner directive; description lost | LOST | NEEDS VERIFICATION | owner directive (user message) | — | — |  |
 | TRUST-01 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | NEEDS VERIFICATION | private record | K | See owner |  |
 | TRUST-02 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | BLOCKED | private record | K | See owner |  |
@@ -109,15 +109,15 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | OPS-06 | Release | Branch review | RECONSTRUCTED | NEEDS VERIFICATION | owner directive (user message) | — | — | Today: 134 remote branches, 0 open PRs |
 | UX-01 | W3 UX | ID confirmed (signup redesign / UX); description lost | LOST | NEEDS VERIFICATION | owner directive (user message) | — | — |  |
 | PRF-03 | W3 Accessibility | Accessibility audit and fixes: sign-in, browse, buy, ticket, wallet (scope widened to checkout, organizer, provider, admin) | RECOVERED | BLOCKED | session record (surviving); last row: TESTED — NOT VERIFIED; all J/C/D commits LOST | J | Focus ring; admin colours; axe-core; 3-bank line; AdminVerification flash; device VoiceOver/TalkBack pass; 200% cap |  |
-| A11Y-010 | W3 Accessibility | Dialogs: labelled modal, focus in, Tab trap, Escape, focus restore — 6 shared dialogs done (original list of 7 not recoverable) | RECONSTRUCTED | TESTED — NOT VERIFIED | branch claude/t2-a11y-dialogs @ 9535955; 6/6 dialog tests fail on main; 3 mutations caught | Coordinator | Screen-local overlays still open | Wallet/Conversation/MyTickets/Explore overlays remain |
-| A11Y-013 | W3 Accessibility | Tabs/chips/filters | RECOVERED | BLOCKED | session record (surviving) | J | — |  |
+| A11Y-010 | W3 Accessibility | Dialogs: labelled modal, focus in, Tab trap, Escape, focus restore — 15 dialogs (6 shared + 9 screen-local); original list of 7 not recoverable, NOT claimed complete | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-a11y-dialogs @ 9535955; claude/t2-a11y-dialogs-screens @ 6bb9625 (DialogPanel 3 tests, 2 wiring fail on main) | Coordinator | Referral, Service bookings, admin actions, VENTS AI orb overlays still open; screen-reader test | Revised scope documented here |
+| A11Y-013 | W3 Accessibility | Tabs/chips/filters: tablist/tab + arrow keys on 3 strips; aria-pressed on filter toggles | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd; a11yScreens.test.tsx (8/9 fail on main) | Coordinator | PR review; screen-reader test |  |
 | A11Y-014 | W3 Accessibility | Per-screen title, focus to heading (50/250/600/1200 ms), single <main>, nested mains → section | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-a11y-app-shell @ 3b6babe; 13/13; 2 fail on main; 3 mutations caught | Coordinator | Device check of focus-to-heading |  |
 | A11Y-016 | W3 Accessibility | iOS Dynamic Type via -apple-system-body probe, 100–200%, no shrink; min-height rows | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-a11y-text-scale @ 53966ca; textScale 11 + tap/rows 4 (4 fail on main) | Coordinator | Device check WKWebView text-size-adjust |  |
 | A11Y-018 | W3 Accessibility | Tap targets ≥44px: EventDetails text actions, Home See all | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-a11y-text-scale @ 53966ca (source-level tests) | Coordinator | Device measurement |  |
-| A11Y-020 | W3 Accessibility | Confetti (reduced motion) | RECOVERED | BLOCKED | session record (surviving) (weak source-text test) | J | — |  |
-| A11Y-022 | W3 Accessibility | Live regions | RECOVERED | BLOCKED | session record (surviving) | J | — |  |
-| A11Y-024 | W3 Accessibility | Grid semantics | RECOVERED | BLOCKED | session record (surviving) | J | — |  |
-| A11Y-025 | W3 Accessibility | Disabled-control reasons | RECOVERED | BLOCKED | session record (surviving) | J | — |  |
+| A11Y-020 | W3 Accessibility | Reduced motion: confetti via celebrate(); global CSS stops animations/transitions | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd; celebrate.test.ts (2/4 fail on main) | Coordinator | PR review | Looping spinners stop after one turn under reduce motion |
+| A11Y-022 | W3 Accessibility | Live regions: 14 errors role=alert; OTP countdown announced once | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd (source-level checks) | Coordinator | PR review; screen-reader test |  |
+| A11Y-024 | W3 Accessibility | Grid semantics: interest cards are checkboxes in a labelled group | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd (render test fails on main) | Coordinator | PR review |  |
+| A11Y-025 | W3 Accessibility | Disabled-control reasons: Pay and state Continue point to their reason | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd | Coordinator | PR review; other disabled controls not audited |  |
 | UNIDENTIFIED | — | Tasks of the original 154 / later 179 whose IDs and descriptions left no surviving trace (Wave 1 Finance/Event/Checkout, Wave 2 Notifications/VENTS Work/QR, Wave 3 UX/Performance/Native Mobile) | LOST | NEEDS VERIFICATION | none | — | — | Count = claimed total minus identified rows; see dashboard |
 
 ## Recently merged items (1.4.0 membership to be confirmed)
@@ -138,6 +138,10 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | `claude/t2-a11y-text-scale` | `53966ca` | A11Y-016, A11Y-018 | pushed, not merged |
 | `claude/t2-a11y-dialogs` | `9535955` | A11Y-010 (6 dialogs) | pushed, not merged |
 | `claude/t2-auth08-login-backoff` | `238f3e4` | AUTH-08 (client) | pushed, not merged |
+| `claude/t2-def013-server-idempotency` | `77e6622` | DEF-013 server key (0267, local), DEF-015 service bookings | pushed, not merged |
+| `claude/t2-auth08-server-throttle` | `a553939` | AUTH-08 server (0260, local) | pushed, not merged |
+| `claude/t2-a11y-screens` | `4524cfd` | A11Y-013/020/022/024/025, sign-in | pushed, not merged |
+| `claude/t2-a11y-dialogs-screens` | `6bb9625` | A11Y-010 (9 screen-local dialogs) | pushed, not merged |
 
 ## Working rules
 
