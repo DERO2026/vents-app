@@ -133,6 +133,13 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
   // React re-rendering the disabled button. paymentLoading state still
   // drives the visual disabled state; this ref is the actual re-entrancy lock.
   const payingRef = useRef(false);
+  // DEF-013: a Wallet payment whose outcome we could not confirm (timeout or
+  // no answer). Until it is resolved, Pay re-checks THIS reference instead of
+  // creating a new purchase: create_pending_purchase only reuses a reference
+  // while the purchase is still 'pending', so after a debit that committed
+  // but whose answer was lost it would mint a new one and the Wallet would be
+  // charged twice. `intent` pins what the buyer was charged for.
+  const unconfirmedWalletRef = useRef<{ reference: string; intent: string } | null>(null);
   // One stable reference for the lifetime of this checkout attempt --
   // generated once (not inside handleFreeTicket, which used to mint a new
   // VNT-FREE-${Date.now()} on every call). purchase_ticket_with_tokens's
@@ -330,6 +337,56 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     onSuccess(ticket);
   };
 
+  const completeWalletPayment = async (
+    reference: string,
+    intent: string,
+    purchaserName: string,
+    payerEmail: string,
+    attendees: TicketAttendee[],
+  ) => {
+    let result: Awaited<ReturnType<typeof payTicketWithWallet>>;
+    try {
+      result = await payTicketWithWallet(reference);
+    } catch {
+      result = { status: 'unconfirmed', error: "We couldn't confirm your Wallet payment yet. Tap Pay again to check it -- it will not charge you a second time." };
+    }
+    if (result.status === 'success') {
+      unconfirmedWalletRef.current = null;
+      const ticket: PurchasedTicket = {
+        event,
+        ticketType,
+        quantity,
+        ticketId: reference,
+        purchasedAt: new Date().toISOString(),
+        totalAmount: total,
+        holderName: purchaserName,
+        holderEmail: payerEmail,
+        attendees,
+        promoCode: promoApplied ? promoCode.trim() : undefined,
+        // Already verified + issued atomically by confirm_ticket_payment_
+        // via_wallet (0066) -- never a real Paystack reference, so the
+        // caller must not re-verify this via Paystack.
+        skipPaymentVerification: true,
+      };
+      onSuccess(ticket);
+      return;
+    }
+    payingRef.current = false;
+    setPaymentLoading(false);
+    if (result.status === 'unconfirmed') {
+      unconfirmedWalletRef.current = { reference, intent };
+      setPayError(result.error || "We couldn't confirm your Wallet payment yet. Tap Pay again to check it.");
+      return;
+    }
+    // A definite answer from the server: nothing was charged by this reference.
+    unconfirmedWalletRef.current = null;
+    if (result.status === 'insufficient_balance') {
+      setPayError('Insufficient Wallet balance. Choose Paystack or top up your Wallet first.');
+    } else {
+      setPayError(result.error || 'Wallet payment could not be completed.');
+    }
+  };
+
   const handlePay = async () => {
     // Single-flight guard: a fast double-tap (or click-flood on a laggy
     // connection) used to be able to invoke this twice before the Paystack
@@ -397,6 +454,20 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     const purchaserName = name.trim() || currentUser?.full_name || 'Guest';
     const attendees = buildAttendees(purchaserName, payerEmail);
 
+    // DEF-013: resolve an unconfirmed Wallet payment before anything else.
+    const intent = JSON.stringify([event.id, ticketType?.name, quantity, attendees, promoApplied ? promoCode.trim() : null, payMode]);
+    const pending = unconfirmedWalletRef.current;
+    if (pending) {
+      if (pending.intent !== intent || paymentMethod !== 'wallet' || payMode !== 'self') {
+        setPayError("Your last Wallet payment for this order could not be confirmed yet. Pay with VENTS Wallet for the same order to check it, or check your Wallet history before buying again.");
+        return;
+      }
+      payingRef.current = true;
+      setPaymentLoading(true);
+      await completeWalletPayment(pending.reference, intent, purchaserName, payerEmail, attendees);
+      return;
+    }
+
     payingRef.current = true;
     setPaymentLoading(true);
 
@@ -454,40 +525,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     // the wallet, grant the ticket) as one atomic server call; no popup,
     // no separate verify round-trip.
     if (paymentMethod === 'wallet') {
-      try {
-        const result = await payTicketWithWallet(reference);
-        if (result.status === 'success') {
-          const ticket: PurchasedTicket = {
-            event,
-            ticketType,
-            quantity,
-            ticketId: reference,
-            purchasedAt: new Date().toISOString(),
-            totalAmount: total,
-            holderName: purchaserName,
-            holderEmail: payerEmail,
-            attendees,
-            promoCode: promoApplied ? promoCode.trim() : undefined,
-            // Already verified + issued atomically by confirm_ticket_payment_
-            // via_wallet (0066) -- never a real Paystack reference, so the
-            // caller must not re-verify this via Paystack.
-            skipPaymentVerification: true,
-          };
-          onSuccess(ticket);
-          return;
-        }
-        payingRef.current = false;
-        setPaymentLoading(false);
-        if (result.status === 'insufficient_balance') {
-          setPayError('Insufficient Wallet balance. Choose Paystack or top up your Wallet first.');
-        } else {
-          setPayError(result.error || 'Wallet payment could not be completed.');
-        }
-      } catch (err: any) {
-        payingRef.current = false;
-        setPaymentLoading(false);
-        setPayError(err?.message || 'Wallet payment could not be completed.');
-      }
+      await completeWalletPayment(reference, intent, purchaserName, payerEmail, attendees);
       return;
     }
 

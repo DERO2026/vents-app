@@ -27,8 +27,12 @@ beforeAll(() => {
 
 describe('Wallet-paid tickets never trigger a Paystack re-verification', () => {
   it('CheckoutScreen marks a wallet-paid ticket with skipPaymentVerification', () => {
-    const walletBranch = checkoutSrc.match(/if \(paymentMethod === 'wallet'\) \{[\s\S]*?onSuccess\(ticket\);\s*\n\s*return;/)?.[0] ?? '';
-    expect(walletBranch).toMatch(/skipPaymentVerification: true,/);
+    // DEF-013 moved the wallet success path into completeWalletPayment, which
+    // both the first attempt and the re-check of an unconfirmed attempt use.
+    const walletBranch = checkoutSrc.match(/if \(paymentMethod === 'wallet'\) \{[\s\S]*?return;/)?.[0] ?? '';
+    expect(walletBranch).toMatch(/completeWalletPayment\(reference,/);
+    const helper = checkoutSrc.match(/const completeWalletPayment = async \([\s\S]*?onSuccess\(ticket\);\s*\n\s*return;/)?.[0] ?? '';
+    expect(helper).toMatch(/skipPaymentVerification: true,/);
   });
 
   it("App.tsx's handleCheckoutSuccess gains a skipPaymentVerification branch that reads the ticket back directly instead of calling Paystack verify", () => {

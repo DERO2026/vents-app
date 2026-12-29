@@ -58,6 +58,7 @@ import { PaymentRequestScreen } from './components/PaymentRequestScreen';
 import { PaymentRequestsScreen } from './components/PaymentRequestsScreen';
 import { PaymentSuccessScreen } from './components/PaymentSuccessScreen';
 import { PaymentFailedScreen } from './components/PaymentFailedScreen';
+import { classifyPurchaseFailure, type PurchaseFailureKind, type PurchaseOutcomeFacts } from '../lib/paymentOutcome';
 import { OrganizerDashboard } from './components/OrganizerDashboard';
 import { CreateEventScreen } from './components/CreateEventScreen';
 import { ManageEventsScreen } from './components/ManageEventsScreen';
@@ -1327,7 +1328,7 @@ export default function App() {
   // Set when Paystack has already captured payment but purchase_ticket_with_tokens
   // failed server-side (sold out, stale promo, dropped connection, etc.) — the
   // success screen must never render in this case since no ticket was issued.
-  const [paymentFailure, setPaymentFailure] = useState<{ eventTitle: string; reference: string; message: string } | null>(null);
+  const [paymentFailure, setPaymentFailure] = useState<{ eventTitle: string; reference: string; message: string; kind: PurchaseFailureKind } | null>(null);
 
   const [savedEvents, setSavedEvents] = useState<string[]>([]);
   const [savedServiceProviderIds, setSavedServiceProviderIds] = useState<string[]>([]);
@@ -2010,6 +2011,8 @@ export default function App() {
     let primaryTicketId: string | undefined;
     let primaryToken: string | undefined;
 
+    // DEF-016: what is known about the money if a later step fails.
+    const outcomeFacts: PurchaseOutcomeFacts = { isFree: (ticket.totalAmount ?? 0) === 0, paymentConfirmed: false };
     try {
       // Every ticket in the group needs its own name+email so each gets
       // a distinct row (and QR code) the door scanner can check in
@@ -2052,6 +2055,7 @@ export default function App() {
         if (insertError) throw insertError;
         rows = Array.isArray(tokenRows) ? tokenRows : [];
       } else if (ticket.skipPaymentVerification) {
+        outcomeFacts.paymentConfirmed = true;
         // Wallet payment (CheckoutScreen.tsx) -- confirm_ticket_payment_via_
         // wallet already verified the total and issued the ticket
         // atomically server-side. ticket.ticketId here is the wallet
@@ -2097,6 +2101,7 @@ export default function App() {
           body: JSON.stringify({ reference: ticket.ticketId }),
         });
         const verifyJson = await verifyRes.json().catch(() => null);
+        if (typeof verifyJson?.status === 'string') outcomeFacts.verifyStatus = verifyJson.status;
 
         if (!verifyRes.ok || verifyJson?.status !== 'success') {
           const reason = verifyJson?.status === 'abandoned'
@@ -2107,6 +2112,7 @@ export default function App() {
           throw new Error(reason);
         }
 
+        outcomeFacts.paymentConfirmed = true;
         const ticketIds: string[] = Array.isArray(verifyJson.ticketIds) ? verifyJson.ticketIds : [];
 
         if (ticketIds.length === 0 && verifyJson.ticketLookupPending) {
@@ -2224,6 +2230,7 @@ export default function App() {
         eventTitle: ticket.event.title,
         reference: ticket.ticketId ?? 'unknown',
         message: err?.message || 'Something went wrong while confirming your ticket.',
+        kind: classifyPurchaseFailure(outcomeFacts),
       });
       setScreenStack([]);
       setScreen('payment-failed');
@@ -3858,6 +3865,7 @@ export default function App() {
               eventTitle={paymentFailure.eventTitle}
               reference={paymentFailure.reference}
               message={paymentFailure.message}
+              kind={paymentFailure.kind}
               onGoHome={() => {
                 setPaymentFailure(null);
                 setScreen('home');

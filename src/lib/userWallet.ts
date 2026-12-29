@@ -57,7 +57,14 @@ export async function fetchMyWalletTransactions(limit = 50, offset = 0): Promise
 // verified through a different endpoint; it was removed (wallet batch W13).
 
 export interface WalletPaymentResult {
-  status: 'success' | 'insufficient_balance' | 'error';
+  /**
+   * 'unconfirmed' (ticket wallet payments only): the call timed out or never
+   * got an answer from the server, so the debit MAY have happened. The caller
+   * must not call it a failure and must retry with the SAME payment_ref --
+   * the server answers 'already_paid' if the first attempt went through
+   * (DEF-013, DEF-015).
+   */
+  status: 'success' | 'insufficient_balance' | 'error' | 'unconfirmed';
   /** Only set for status === 'insufficient_balance'. */
   balanceKobo?: number;
   neededKobo?: number;
@@ -81,10 +88,42 @@ function parseWalletConfirmStatus(raw: string): WalletPaymentResult {
 // server-side under a row lock, is the proof of payment. Scoped to the
 // ticket owner paying for themselves -- not available for a "Someone Else
 // Pays" request (see that migration's header comment for why).
-export async function payTicketWithWallet(paymentRef: string): Promise<WalletPaymentResult> {
-  const { data, error } = await supabase.rpc('confirm_ticket_payment_via_wallet', { p_payment_ref: paymentRef });
-  if (error) return { status: 'error', error: error.message };
-  return parseWalletConfirmStatus(data as string);
+//
+// DEF-015: the call is bounded. Without a bound a hung request left checkout
+// on "Processing" forever. After WALLET_CONFIRM_TIMEOUT_MS the result is
+// 'unconfirmed', never 'error': the server may still commit the debit.
+// DEF-013: an error without a Postgres error code is a transport failure
+// (no answer from the server), which is also 'unconfirmed'. Only an error the
+// server itself raised (it has a code) is a definite 'error'.
+export const WALLET_CONFIRM_TIMEOUT_MS = 25_000;
+
+const UNCONFIRMED: WalletPaymentResult = {
+  status: 'unconfirmed',
+  error: "We couldn't confirm your Wallet payment yet. Tap Pay again to check it -- it will not charge you a second time.",
+};
+
+export async function payTicketWithWallet(
+  paymentRef: string,
+  timeoutMs: number = WALLET_CONFIRM_TIMEOUT_MS,
+): Promise<WalletPaymentResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs); });
+  try {
+    const call = Promise.resolve(supabase.rpc('confirm_ticket_payment_via_wallet', { p_payment_ref: paymentRef }));
+    const outcome = await Promise.race([call, timeout]);
+    if (outcome === 'timeout') return UNCONFIRMED;
+    const { data, error } = outcome as { data: unknown; error: { message: string; code?: string } | null };
+    if (error) {
+      if (!error.code) return UNCONFIRMED;
+      return { status: 'error', error: error.message };
+    }
+    return parseWalletConfirmStatus(data as string);
+  } catch {
+    // A thrown fetch/network error: no answer from the server either.
+    return UNCONFIRMED;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 // Pay for an existing Services marketplace booking (payment_ref from

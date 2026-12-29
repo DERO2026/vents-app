@@ -1,12 +1,33 @@
 import { AlertTriangle, Home, Copy, Check } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { PurchaseFailureKind } from '../../lib/paymentOutcome';
 
 interface PaymentFailedScreenProps {
   eventTitle: string;
   reference: string;
   message: string;
+  /** DEF-016: what is known about the money. Defaults to 'paid' (the old behaviour). */
+  kind?: PurchaseFailureKind;
   onGoHome: () => void;
 }
+
+// DEF-016: never tell a buyer they paid unless payment was confirmed.
+const COPY: Record<PurchaseFailureKind, { heading: string; body: (title: ReactNode) => ReactNode }> = {
+  paid: {
+    heading: 'Payment Received, Ticket Pending',
+    body: (t) => (<>Your payment for {t} went through, but we couldn't confirm your ticket automatically. This is usually
+      temporary — our team will resolve it and email your ticket, or refund you if the tickets have sold out.</>),
+  },
+  unconfirmed: {
+    heading: "We Couldn't Confirm Your Payment",
+    body: (t) => (<>We couldn't confirm whether your payment for {t} went through. Please don't pay again yet: if it
+      did, your ticket will appear in My Tickets once it's confirmed. If it doesn't, contact support with this reference.</>),
+  },
+  not_paid: {
+    heading: 'Payment Not Completed',
+    body: (t) => (<>Your payment for {t} was not completed, and no ticket was issued. You can go back and try again.</>),
+  },
+};
 
 // Shown when Paystack has already captured payment but the server-side
 // ticket-creation RPC (purchase_ticket_with_tokens) failed — a sold-out
@@ -14,7 +35,8 @@ interface PaymentFailedScreenProps {
 // rejection. The buyer has been charged with no ticket issued, so this
 // screen must never look like a success state, and must give them the
 // payment reference to quote to support.
-export function PaymentFailedScreen({ eventTitle, reference, message, onGoHome }: PaymentFailedScreenProps) {
+export function PaymentFailedScreen({ eventTitle, reference, message, kind = 'paid', onGoHome }: PaymentFailedScreenProps) {
+  const copy = COPY[kind];
   const [copied, setCopied] = useState(false);
   // Guards the setTimeout below — "Back to Home" can navigate away right
   // after a copy, and without this the timeout would call setState on an
@@ -74,12 +96,10 @@ export function PaymentFailedScreen({ eventTitle, reference, message, onGoHome }
             marginBottom: '6px',
           }}
         >
-          Payment Received, Ticket Pending
+          {copy.heading}
         </h1>
         <p style={{ color: '#8B8FA8', fontSize: '14px', lineHeight: 1.5, maxWidth: '320px', margin: '0 auto' }}>
-          Your payment for <strong style={{ color: '#F0F0FF' }}>{eventTitle}</strong> went through, but we
-          couldn't confirm your ticket automatically. This is usually temporary — our team will resolve it
-          and email your ticket, or refund you if the tickets have sold out.
+          {copy.body(<strong style={{ color: '#F0F0FF' }}>{eventTitle}</strong>)}
         </p>
       </div>
 
