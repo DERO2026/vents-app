@@ -15,6 +15,7 @@
 import crypto from 'node:crypto';
 import { callProjectAdminRpc, callProjectAdminTableRpc } from './projectAdminDb.js';
 import { previewBlockReason } from './previewGuard.js';
+import { classifyFcmFailure, toFcmData } from './fcmPayload.js';
 
 function b64url(input: Buffer | string): string {
   const buf = typeof input === 'string' ? Buffer.from(input, 'utf8') : input;
@@ -51,7 +52,7 @@ interface PendingRow {
   user_id: string;
   title: string;
   body: string;
-  push_data: Record<string, string> | null;
+  push_data: Record<string, unknown> | null;
   token: string | null;
   platform: string | null;
 }
@@ -88,10 +89,7 @@ export async function deliverPendingPushesForUser(userId: string, limit = 20): P
     await Promise.all(rows.map(async (row) => {
       if (!row.token) { toMark.add(row.notification_id); return; }
 
-      const data: Record<string, string> = {};
-      if (row.push_data) {
-        for (const [k, v] of Object.entries(row.push_data)) data[k] = String(v);
-      }
+      const data = toFcmData(row.push_data);
 
       const resp = await fetch(endpoint, {
         method: 'POST',
@@ -116,16 +114,17 @@ export async function deliverPendingPushesForUser(userId: string, limit = 20): P
 
       if (resp.ok) { sent++; toMark.add(row.notification_id); return; }
 
-      if (resp.status === 404 || resp.status === 400) {
-        const errJson = await resp.json().catch(() => null);
-        const code = errJson?.error?.details?.[0]?.errorCode || errJson?.error?.status;
-        if (code === 'UNREGISTERED' || code === 'INVALID_ARGUMENT') {
-          toMark.add(row.notification_id);
-          await callProjectAdminRpc('prune_push_token', [row.token]).catch(() => {});
-        }
+      const errJson = await resp.json().catch(() => null);
+      const failure = classifyFcmFailure(resp.status, errJson);
+      if (failure.action === 'drop_and_prune') {
+        toMark.add(row.notification_id);
+        await callProjectAdminRpc('prune_push_token', [row.token]).catch(() => {});
+      } else if (failure.action === 'drop') {
+        // Payload error: this message can never be sent, but the device
+        // token is fine -- keep it (see fcmPayload.ts).
+        toMark.add(row.notification_id);
       }
-      // Any other failure: leave push_sent false -- the daily cron sweep
-      // will retry it later, same as it always has.
+      // 'retry': leave push_sent false -- the daily cron sweep retries it.
     }));
 
     if (toMark.size > 0) {

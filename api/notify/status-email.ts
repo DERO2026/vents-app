@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import QRCode from 'qrcode';
 import { sendOrganizerRequestDecisionEmail, sendOrganizerVerificationDecisionEmail, sendPayoutDecisionEmail, sendVerifyAccountEmail } from '../_lib/mailer.js';
@@ -67,14 +68,24 @@ const escapeHtml = (s: string) => String(s || '').replace(/[&<>"]/g, (c) => ({ '
 // diagnostic trail at all, making a real delivery failure indistinguishable
 // from a config gap. One retry on a 429 (rate limit), since we're intentionally
 // sending several of these back-to-back for a group purchase.
-async function sendTicketEmailResend(to: string, subject: string, html: string): Promise<boolean> {
+// idempotencyKey: one key per (request, recipient), sent on BOTH attempts.
+// The retry below fires on a thrown network error -- which includes a
+// timeout AFTER Resend accepted the first attempt -- so without a shared key
+// that retry could deliver the same ticket email twice. Resend honours the
+// key for 24h; it is generated per request (not derived from the tickets) so
+// a user's deliberate "resend my ticket" later still sends a new email.
+export async function sendTicketEmailResend(to: string, subject: string, html: string, idempotencyKey?: string): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) { console.warn('[ticket-email] RESEND_API_KEY not set — skipping', { to }); return false; }
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
         body: JSON.stringify({ from: 'Vents <support@getvents.com>', to: [to], subject, html }),
       });
       if (res.ok) return true;
@@ -323,6 +334,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       let sentCount = 0;
       const results: Array<{ email: string; sent: boolean }> = [];
+      const requestKey = crypto.randomUUID();
 
       for (const [attendeeEmail, myTickets] of groups) {
         // One real signed QR per ticket, hosted so it renders as a normal
@@ -363,7 +375,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             </div>
           </div>`;
 
-        const sent = await sendTicketEmailResend(attendeeEmail, `🎟️ Your ticket${blocks.length > 1 ? 's' : ''} for ${ev.title || 'your event'}`, html);
+        const sent = await sendTicketEmailResend(attendeeEmail, `🎟️ Your ticket${blocks.length > 1 ? 's' : ''} for ${ev.title || 'your event'}`, html, `ticket-email/${requestKey}/${crypto.createHash('sha256').update(attendeeEmail).digest('hex').slice(0, 32)}`);
         if (sent) sentCount++;
         results.push({ email: attendeeEmail, sent });
       }

@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
 import { callProjectAdminRpc, callProjectAdminTableRpc } from '../_lib/projectAdminDb.js';
 import { refuseInPreview } from '../_lib/previewGuard.js';
+import { classifyFcmFailure, toFcmData } from '../_lib/fcmPayload.js';
 
 // ─── Daily notification safety-net sweep (Vercel Cron) ────────────────────
 // PREVIOUS root cause of hours-late push delivery: this daily sweep used to
@@ -203,10 +204,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // FCM's `data` payload must be flat string->string — App.tsx's
     // pushActionRef reads eventId/userId/screen directly off this object.
-    const data: Record<string, string> = {};
-    if (row.push_data) {
-      for (const [k, v] of Object.entries(row.push_data)) data[k] = String(v);
-    }
+    const data = toFcmData(row.push_data);
 
     const resp = await fetch(endpoint, {
       method: 'POST',
@@ -235,18 +233,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // inspected the body, so nothing about a 401/403/5xx failure was ever
     // visible anywhere. Never includes the token or the request itself.
     const errJson = await resp.json().catch(() => null);
-    const code = errJson?.error?.details?.[0]?.errorCode || errJson?.error?.status;
+    const failure = classifyFcmFailure(resp.status, errJson);
+    const code = failure.code;
 
-    if (resp.status === 404 || resp.status === 400) {
-      if (code === 'UNREGISTERED' || code === 'INVALID_ARGUMENT') {
-        // Permanently dead token — nothing will ever make this send
-        // succeed, so mark it sent (there's no point retrying) and prune
-        // the token so future notifications skip it entirely.
-        pruned.add(row.token);
-        toMark.add(row.notification_id);
-        await callProjectAdminRpc('prune_push_token', [row.token]).catch(() => {});
-        return;
-      }
+    if (failure.action === 'drop_and_prune') {
+      // Permanently dead token -- mark the notification done and prune the
+      // token so future notifications skip it entirely.
+      pruned.add(row.token);
+      toMark.add(row.notification_id);
+      await callProjectAdminRpc('prune_push_token', [row.token]).catch(() => {});
+      return;
+    }
+    if (failure.action === 'drop') {
+      // Payload error: retrying can never succeed, but the device token is
+      // fine -- keep it (see _lib/fcmPayload.ts).
+      toMark.add(row.notification_id);
     }
     // Any other failure (rate limit, transient 5xx) — deliberately NOT
     // added to toMark, so push_sent stays false and the next sweep retries
