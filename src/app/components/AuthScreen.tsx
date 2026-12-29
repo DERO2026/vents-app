@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { lockRemainingMs, recordCredentialFailure, recordLoginSuccess, lockMessage } from '../../lib/loginBackoff';
 import { RepresentativeInviteBanner } from './work/RepresentativeInviteBanner';
 import { ArrowLeft, Eye, EyeOff, Mail, Lock, User, AlertCircle, MapPin, X, ChevronRight, ChevronDown, Check, ShieldCheck } from 'lucide-react';
 import { PhoneInput } from './PhoneInput';
@@ -1165,6 +1166,11 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
         const loginCheck = loginSchema.safeParse({ identifier: email.trim(), password });
         if (!loginCheck.success) throw new Error(firstValidationError(loginCheck));
 
+        // AUTH-08: client backoff after repeated wrong passwords (the server
+        // rate limit below still applies independently).
+        const backoffMs = lockRemainingMs(email.trim());
+        if (backoffMs > 0) throw new Error(lockMessage(backoffMs));
+
         await checkAuthRateLimit('login', email.trim().toLowerCase());
 
         let loginEmail = email.trim();
@@ -1211,6 +1217,7 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
         // src/lib/supabase.ts, so none of that manual plumbing is needed).
         const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
         if (error) throw error;
+        recordLoginSuccess(email.trim());
 
         if (data?.user) {
           // Explicit column list, NOT select('*') -- deliberately excludes
@@ -1397,6 +1404,12 @@ export function AuthScreen({ initialMode, userRole, selectedState, selectedCount
         if (msgL.includes('too many attempts')) {
           setErrorMessage(msg.trim());
           return;
+        }
+        // AUTH-08: only a genuine credential rejection counts toward backoff;
+        // network/server failures and lookup outages never do.
+        if (msgL.includes('invalid login credentials') && !(err instanceof LoginLookupError)) {
+          const lock = recordCredentialFailure(email.trim());
+          if (lock > 0) { setErrorMessage(lockMessage(lock)); return; }
         }
         // ROOT-CAUSE FIX: a username-lookup failure (network/RPC error, not
         // "this username doesn't exist") is NOT the same thing as a wrong
