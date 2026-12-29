@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { DialogPanel } from './shared/DialogPanel';
 import { ventsColors, ventsStatusColors } from '../../lib/ventsDesignTokens';
 import { ArrowLeft, Wallet, TrendingUp, ArrowDownCircle, Plus, AlertCircle, Check, ChevronDown, Star, Trash2, Eye, EyeOff, ShieldCheck, Receipt, Ticket, Landmark } from 'lucide-react';
 import { supabase, getAuthToken } from '../../lib/supabase';
@@ -993,7 +994,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
       {/* Withdraw modal */}
       {showWithdraw && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
+          <DialogPanel label="Withdraw" onClose={() => { setShowWithdraw(false); setWithdrawError(''); setWithdrawPin(''); setPinNotice(''); }} style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
             {pinSupported && pinStatus && !pinStatus.has_pin ? (
               <PinEntrySheet
                 testId="create-withdrawal-pin"
@@ -1085,14 +1086,14 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
               </button>
             </div>
             </>)}
-          </div>
+          </DialogPanel>
         </div>
       )}
 
       {/* Change / forgot withdrawal PIN (then the password gate) */}
       {showChangePin && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
+          <DialogPanel label="Change withdrawal PIN" onClose={() => { setShowChangePin(false); setNewPin(''); setNewPinConfirm(''); setPinStep('enter'); setPinError(''); }} style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
             <PinEntrySheet
               testId="change-withdrawal-pin"
               title={pinStatus?.has_pin ? 'Change your withdrawal PIN' : 'Create your withdrawal PIN'}
@@ -1107,14 +1108,14 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
               onSubmit={handleChangePin}
               onCancel={() => { setShowChangePin(false); setNewPin(''); setNewPinConfirm(''); setPinStep('enter'); setPinError(''); }}
             />
-          </div>
+          </DialogPanel>
         </div>
       )}
 
       {/* Add/Update bank modal */}
       {showAddBank && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9000, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
+          <DialogPanel label="Bank account" onClose={() => setShowAddBank(false)} style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
             <p style={{ fontSize: '18px', fontWeight: 700, margin: '0 0 6px' }}>Add Bank Account</p>
             <p style={{ fontSize: '12px', color: ventsColors.ink2, margin: '0 0 18px', display: 'flex', alignItems: 'center', gap: '5px' }}>
               <ShieldCheck size={13} color={ventsColors.accent} /> You'll confirm with your password before it's saved.
@@ -1174,7 +1175,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
                 {savingBank ? 'Saving…' : 'Save'}
               </button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
       )}
 
@@ -1198,7 +1199,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
       {/* Security gate: password confirmation for bank changes and PIN changes */}
       {confirm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 9800, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
+          <DialogPanel label="Confirm your password" onClose={() => { if (!confirmBusy) { setConfirm(null); setConfirmPassword(''); setConfirmError(''); } }} style={{ background: ventsColors.surface, borderRadius: '20px 20px 0 0', padding: '24px', width: '100%', maxWidth: '390px', paddingBottom: 'calc(24px + env(safe-area-inset-bottom))' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
               <ShieldCheck size={20} color={ventsColors.accent} />
               <p style={{ fontSize: '17px', fontWeight: 700, margin: 0 }}>Confirm it's you</p>
@@ -1235,7 +1236,7 @@ export function WalletScreen({ currentUser, onBack, embedded = false, onEarnings
                 {confirmBusy ? 'Confirming…' : 'Confirm'}
               </button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>

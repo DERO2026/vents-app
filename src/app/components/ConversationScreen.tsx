@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { DialogPanel } from './shared/DialogPanel';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import BadgeChip from './BadgeChip';
 import { ArrowLeft, Send, Image, Trash2, Check, CheckCheck, X, Search, Reply } from 'lucide-react';
@@ -511,16 +512,16 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
       )}
 
       {lightboxUrl && (
-        <div onClick={() => setLightboxUrl(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.97)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <DialogPanel label="Image" onClose={() => setLightboxUrl(null)} onClick={() => setLightboxUrl(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.97)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {/* lightboxUrl holds a resolved signed URL (set from signedImageUrls[m.id]), never the raw stored image_url. */}
           <img src={lightboxUrl} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
-        </div>
+        </DialogPanel>
       )}
 
       {/* Long-press context menu: react / reply / delete */}
       {actionMsg && (
         <div onClick={() => setActionMsg(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: ventsColors.surface, borderRadius: '20px', padding: '14px', minWidth: '220px', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <DialogPanel label="Message actions" onClose={() => setActionMsg(null)} onClick={e => e.stopPropagation()} style={{ background: ventsColors.surface, borderRadius: '20px', padding: '14px', minWidth: '220px', border: '1px solid rgba(255,255,255,0.08)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px', padding: '0 4px' }}>
               {REACTION_EMOJI.map(e => (
                 <button key={e} onClick={() => toggleReaction(actionMsg.id, e)} style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', padding: '4px' }}>{e}</button>
@@ -540,13 +541,13 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
                 <Trash2 size={16} /> Delete message
               </button>
             )}
-          </div>
+          </DialogPanel>
         </div>
       )}
 
       {/* Search overlay */}
       {showSearch && (
-        <div style={{ position: 'fixed', inset: 0, background: ventsColors.bg, zIndex: 9500, display: 'flex', flexDirection: 'column', padding: 'calc(16px + env(safe-area-inset-top)) 16px 16px', animation: 'sheetSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}>
+        <DialogPanel label="Search messages" onClose={() => { setShowSearch(false); setSearchQuery(''); setSearchResults([]); }} style={{ position: 'fixed', inset: 0, background: ventsColors.bg, zIndex: 9500, display: 'flex', flexDirection: 'column', padding: 'calc(16px + env(safe-area-inset-top)) 16px 16px', animation: 'sheetSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
             <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '10px', background: ventsColors.surface, border: '1px solid rgba(255,255,255,0.08)', borderRadius: '14px', padding: '10px 14px' }}>
               <Search size={16} color={ventsColors.ink2} />
@@ -578,7 +579,7 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
               ))
             )}
           </div>
-        </div>
+        </DialogPanel>
       )}
 
       <input ref={imgInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) sendImageMessage(f); e.target.value = ''; }} />

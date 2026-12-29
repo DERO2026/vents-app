@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { DialogPanel } from './shared/DialogPanel';
 import { ventsColors, ventsTypography } from '../../lib/ventsDesignTokens';
 import BadgeChip from './BadgeChip';
 import { Search, X, CheckCircle, MessageCircle, Check, ChevronRight } from 'lucide-react';
@@ -538,9 +539,9 @@ export function ExploreScreen({
 
       {/* ── Message Requests overlay ── */}
       {showRequests && (
-        <div style={{ position: 'fixed', inset: 0, background: '#020005', zIndex: 500, display: 'flex', flexDirection: 'column', padding: 'calc(16px + env(safe-area-inset-top)) 0 16px' }}>
+        <DialogPanel label="Message requests" onClose={() => setShowRequests(false)} style={{ position: 'fixed', inset: 0, background: '#020005', zIndex: 500, display: 'flex', flexDirection: 'column', padding: 'calc(16px + env(safe-area-inset-top)) 0 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '0 16px 16px' }}>
-            <button onClick={() => setShowRequests(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+            <button onClick={() => setShowRequests(false)} aria-label="Back" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
               <X size={22} color={ventsColors.accentSoft} />
             </button>
             <h2 style={{ color: ventsColors.ink1, fontSize: '17px', fontWeight: 700, margin: 0, fontFamily: 'Manrope, sans-serif' }}>Message Requests</h2>
@@ -589,7 +590,7 @@ export function ExploreScreen({
               );
             })}
           </div>
-        </div>
+        </DialogPanel>
       )}
     </div>
   );

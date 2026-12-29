@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { DialogPanel } from './shared/DialogPanel';
 import { flyerScrim } from '../../lib/flyerScrim';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { Ticket, Calendar, MapPin, QrCode, RefreshCw, Send, Check, X, Clock, AlertCircle, CheckCircle, XCircle, Ban } from 'lucide-react';
@@ -1099,10 +1100,10 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
           the RPC's own error message. */}
       {transferTicket && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', boxSizing: 'border-box' }}>
-          <div style={{ background: ventsColors.surface, borderRadius: '20px', padding: '24px', width: '100%', maxWidth: '360px' }}>
+          <DialogPanel label="Transfer ticket" onClose={closeTransferModal} style={{ background: ventsColors.surface, borderRadius: '20px', padding: '24px', width: '100%', maxWidth: '360px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
               <p style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: ventsColors.ink1 }}>Transfer Ticket</p>
-              <button onClick={closeTransferModal} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: ventsColors.ink2 }}>
+              <button onClick={closeTransferModal} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: ventsColors.ink2 }}>
                 <X size={18} />
               </button>
             </div>
@@ -1151,7 +1152,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
                 </div>
               </>
             )}
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>
