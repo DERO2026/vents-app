@@ -12,28 +12,28 @@ Recovery labels: RECOVERED (ID and description confirmed) · RECONSTRUCTED (rebu
 
 ## Dashboard
 
-Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **86–111**, restored only from owner copies.
+Identified tasks: **82**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **72–97**, restored only from owner copies.
 
 | Status | Count |
 |---|---|
-| NOT STARTED | 1 |
+| NOT STARTED | 2 |
 | IN PROGRESS | 0 |
 | IMPLEMENTED — NOT TESTED | 0 |
-| TESTED — NOT VERIFIED | 17 |
-| OWNER APPROVAL REQUIRED | 16 |
+| TESTED — NOT VERIFIED | 25 |
+| OWNER APPROVAL REQUIRED | 21 |
 | BLOCKED | 14 |
 | VERIFIED COMPLETE | 0 |
 | NEEDS VERIFICATION | 20 |
-| **Total** | **68** |
+| **Total** | **82** |
 
 | Recovery label | Count |
 |---|---|
 | RECOVERED | 20 |
-| RECONSTRUCTED | 28 |
+| RECONSTRUCTED | 42 |
 | LOST | 20 |
 | NEEDS VERIFICATION | 0 |
 | VERIFIED COMPLETE | 0 |
-| **Total** | **68** |
+| **Total** | **82** |
 
 ## Release scope (all workstreams preserved)
 
@@ -118,6 +118,20 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | A11Y-022 | W3 Accessibility | Live regions: 14 errors role=alert; OTP countdown announced once | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd (source-level checks) | Coordinator | PR review; screen-reader test |  |
 | A11Y-024 | W3 Accessibility | Grid semantics: interest cards are checkboxes in a labelled group | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd (render test fails on main) | Coordinator | PR review |  |
 | A11Y-025 | W3 Accessibility | Disabled-control reasons: Pay and state Continue point to their reason | RECOVERED | TESTED — NOT VERIFIED | claude/t2-a11y-screens @ 4524cfd | Coordinator | PR review; other disabled controls not audited |  |
+| N-01 | W2 Notifications | Push: a payload error (bad data key) no longer deletes the device token; reserved FCM keys dropped; failures classified prune/drop/retry | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ b9c5cc9; fcmPayload 14, fcmFailures 6 (4 fail on main) | Coordinator | Real FCM send on a device | Original W2 task IDs lost; new implementation |
+| N-03 | W2 Notifications | Ticket email: retry after a timeout no longer sends a second email (Resend Idempotency-Key) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ b9c5cc9; 2 tests (2 fail on main) | Coordinator | Real Resend test send |  |
+| N-08 | W2 Notifications | Notification list: keyset paging (no skipped/duplicated rows); realtime refresh keeps older loaded rows | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ b672557; 5 tests (3 fail on main) | Coordinator | PR review |  |
+| N-05 | W2 Messaging | Direct messages sent exactly once (client id; server de-dup in 0268; app falls back until applied) | RECONSTRUCTED | OWNER APPROVAL REQUIRED | claude/t2-p45-notification-delivery @ 0c979f9; client 19 (4 fail on main); 0268 DB suite 30/30 PG16+PG17, 6/6 mutants | Coordinator | 0268 production migration (separate approval) | Index build locks writes; size preflight needed |
+| N-06 | W2 Messaging | Offline outbox persists queued messages across closing the chat; cleared on sign-out | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ 0c979f9 | Coordinator | Device test offline/online |  |
+| N-07 | W2 Messaging | Permanent send errors stop retrying; 'Not sent' with Retry / Remove | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ 0c979f9 | Coordinator | PR review |  |
+| N-04 | W2 Notifications | Signing out removes only this device's push token (0269; fallback to old call) | RECONSTRUCTED | OWNER APPROVAL REQUIRED | claude/t2-p45-notification-delivery @ 9a11523; 3 tests (3 fail on main); 0269 suite 10/10, 2/2 mutants | Coordinator | 0269 production migration |  |
+| N-02 | W2 Notifications | No push for notifications older than 6 h; stale rows no longer starve the sweep (0270) | RECONSTRUCTED | OWNER APPROVAL REQUIRED | claude/t2-p45-notification-delivery @ aca4377; 0270 suite 12/12, 3/3 mutants | Coordinator | Owner decision on window; 0270 production migration |  |
+| N-09 | W2 Notifications | Chat pushes collapse to one tray entry per sender (Android tag / APNs collapse id) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ 4a34a9f; 3 tests | Coordinator | Device check iOS + Android |  |
+| N-10 | W2 Notifications | Unresolvable notification taps land on the notification centre; referral + admin payout taps routed; cold-start tap held | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p45-notification-delivery @ c75d34e; 6 + 3 tests (all 6 and 1/3 fail on main) | Coordinator | Device cold-start test |  |
+| N-11 | W2 Notifications | Multi-device: notification marked pushed if any one device succeeds | RECONSTRUCTED | NOT STARTED | audit only | Coordinator | Design decision | Per-device delivery state needed |
+| NTF-P1 | W2 Messaging | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | OWNER APPROVAL REQUIRED | private record | Coordinator | See owner |  |
+| NTF-P2 | W2 Notifications | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | OWNER APPROVAL REQUIRED | private record | Coordinator | See owner |  |
+| NTF-P3 | W2 Notifications | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | TESTED — NOT VERIFIED | private record | Coordinator | See owner |  |
 | UNIDENTIFIED | — | Tasks of the original 154 / later 179 whose IDs and descriptions left no surviving trace (Wave 1 Finance/Event/Checkout, Wave 2 Notifications/VENTS Work/QR, Wave 3 UX/Performance/Native Mobile) | LOST | NEEDS VERIFICATION | none | — | — | Count = claimed total minus identified rows; see dashboard |
 
 ## Recently merged items (1.4.0 membership to be confirmed)
@@ -143,6 +157,7 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | `claude/t2-a11y-screens` | `4524cfd` | A11Y-013/020/022/024/025, sign-in | pushed, not merged |
 | `claude/t2-a11y-dialogs-screens` | `6bb9625` | A11Y-010 (9 screen-local dialogs) | pushed, not merged |
 | `claude/t2-def014-deletion-guard` | `18bd12a` | DEF-014 (0261, local) | pushed, not merged |
+| `claude/t2-p45-notification-delivery` | `c75d34e` | N-01..N-10 (0268/0269/0270, local) | pushed, not merged |
 
 ## Working rules
 
