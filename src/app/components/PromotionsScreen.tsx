@@ -242,7 +242,7 @@ export function PromotionsScreen({ onBack, currentUser, onPromoteEvent, onNaviga
           <ArrowLeft size={18} color={ventsColors.ink2} />
         </button>
         <div style={{ flex: 1 }}>
-          <h1 style={{ color: ventsColors.ink1, fontSize: '20px', fontWeight: 700, fontFamily: 'Manrope, sans-serif', margin: 0 }}>Promotions</h1>
+          <h1 id="promotions-heading" style={{ color: ventsColors.ink1, fontSize: '20px', fontWeight: 700, fontFamily: 'Manrope, sans-serif', margin: 0 }}>Promotions</h1>
           <p style={{ color: ventsColors.ink2, fontSize: '12px', margin: 0 }}>Monitor and manage your event promotions</p>
         </div>
         <button
@@ -278,7 +278,7 @@ export function PromotionsScreen({ onBack, currentUser, onPromoteEvent, onNaviga
           </nav>
         )}
 
-        <main style={{ flex: 1, overflowY: 'auto', padding: '20px 16px calc(32px + env(safe-area-inset-bottom, 0px))', maxWidth: '1100px', width: '100%', boxSizing: 'border-box', margin: '0 auto' }}>
+        <section aria-labelledby="promotions-heading" style={{ flex: 1, overflowY: 'auto', padding: '20px 16px calc(32px + env(safe-area-inset-bottom, 0px))', maxWidth: '1100px', width: '100%', boxSizing: 'border-box', margin: '0 auto' }}>
           {loading ? (
             <div data-testid="promotions-loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '60px 0', color: ventsColors.ink2 }}>
               <RefreshCw size={22} style={{ animation: 'promotionsSpin 1s linear infinite' }} />
@@ -426,7 +426,7 @@ export function PromotionsScreen({ onBack, currentUser, onPromoteEvent, onNaviga
               </div>
             </>
           )}
-        </main>
+        </section>
       </div>
     </div>
   );

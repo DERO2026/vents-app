@@ -307,7 +307,7 @@ export function OrganizerDashboard({
           <p style={{ color: ventsColors.ink3, fontSize: '11px', margin: '0 0 2px', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '1px' }}>
             {currentUser?.full_name || currentUser?.email?.split('@')[0] || 'Organizer'}
           </p>
-          <h1
+          <h1 id="org-dashboard-heading"
             style={{
               color: ventsColors.white,
               fontSize: '20px',
@@ -416,7 +416,7 @@ export function OrganizerDashboard({
         </nav>
 
       {/* Main Content Area */}
-      <main
+      <section aria-labelledby="org-dashboard-heading"
         style={{
           flex: 1,
           padding: '24px 20px 110px',
@@ -1089,7 +1089,7 @@ export function OrganizerDashboard({
             </div>
           );
         })()}
-      </main>
+      </section>
       </div>
     </div>
   );

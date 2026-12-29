@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, Component, ErrorInfo, ReactNode, Suspense, lazy } from 'react';
+import { useScreenA11y } from '../lib/useScreenA11y';
 import { Screen, TabId, AuthMode, Event, TicketType, PurchasedTicket, UserProfile, UserRole, ServiceProvider } from './components/types';
 import { supabase, getAuthToken } from '../lib/supabase';
 import { rowShowsAttendanceCount } from '../lib/attendanceVisibility';
@@ -219,6 +220,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('splash');
+  // A11Y-014: per-screen title and focus-to-heading on navigation.
+  useScreenA11y(screen);
   // Stale-chunk recovery (src/lib/chunkRecovery.ts) remembers the screen
   // across its one reload (read through screenRef, below); the Admin
   // Console is resumed once the admin's account has loaded.
@@ -3178,7 +3181,8 @@ export default function App() {
         }
       `}</style>
       {/* Phone frame */}
-      <div
+      <main
+        id="main-content"
         className="phone-frame relative overflow-hidden"
         style={{ background: '#000000' }}
       >
@@ -4208,7 +4212,7 @@ export default function App() {
         )}
 
         </ErrorBoundary>
-      </div>
+      </main>
     </div>
   );
 }
