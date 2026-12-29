@@ -2077,7 +2077,7 @@ export function HomeScreen({
                         {homeGeo.status === 'granted' ? 'Providers Near You' : 'Book a Service'}
                       </h3>
                       {onServicesPress && (
-                        <button onClick={onServicesPress} style={{ background: 'none', border: 'none', color: ventsColors.accent, fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                        <button onClick={onServicesPress} style={{ background: 'none', border: 'none', color: ventsColors.accent, fontSize: '12px', fontWeight: 700, cursor: 'pointer', minHeight: '44px', minWidth: '44px', padding: '0 4px' /* A11Y-018 tap target */ }}>
                           See all
                         </button>
                       )}

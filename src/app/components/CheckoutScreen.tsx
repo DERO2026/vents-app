@@ -84,7 +84,7 @@ function Field({
           background: ventsColors.surface,
           border: `1px solid ${error ? 'rgba(239,68,68,0.5)' : 'rgba(255,255,255,0.1)'}`,
           borderRadius: '16px',
-          height: '52px',
+          minHeight: '52px',
           padding: '0 14px',
           gap: '10px',
           width: '100%',
@@ -628,7 +628,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
         <div style={{ width: '100%', marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <button
             onClick={() => { setPaymentFailed(null); handlePay(); }}
-            style={{ height: '56px', borderRadius: '16px', background: ventsColors.accentStrong, border: 'none', fontSize: '17px', fontWeight: 700, color: ventsColors.white, cursor: 'pointer', boxShadow: '0 14px 40px -14px rgba(142,92,247,1)' }}
+            style={{ minHeight: '56px', borderRadius: '16px', background: ventsColors.accentStrong, border: 'none', fontSize: '17px', fontWeight: 700, color: ventsColors.white, cursor: 'pointer', boxShadow: '0 14px 40px -14px rgba(142,92,247,1)' }}
           >
             Try again
           </button>
@@ -639,14 +639,14 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
                 // Only straight to wallet payment when the balance covers it; otherwise show the shortfall and top-up (W10).
                 if (!hasSufficientWalletBalance) setShowInsufficientSheet(true);
               }}
-              style={{ height: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', fontSize: '16px', fontWeight: 700, color: ventsColors.white, cursor: 'pointer' }}
+              style={{ minHeight: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', fontSize: '16px', fontWeight: 700, color: ventsColors.white, cursor: 'pointer' }}
             >
               Use a different method
             </button>
           )}
           <button
             onClick={() => openExternalUrl('mailto:support@getvents.com')}
-            style={{ height: '46px', background: 'none', border: 'none', fontSize: '16px', fontWeight: 700, color: 'rgba(237,234,245,0.66)', cursor: 'pointer' }}
+            style={{ minHeight: '46px', background: 'none', border: 'none', fontSize: '16px', fontWeight: 700, color: 'rgba(237,234,245,0.66)', cursor: 'pointer' }}
           >
             Contact support
           </button>
@@ -806,7 +806,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
                   onClick={() => { setPayMode(mode); setPayerNotFound(false); setPayError(null); if (mode === 'someone-else') setPaymentMethod('paystack'); }}
                   style={{
                     flex: 1,
-                    height: '44px',
+                    minHeight: '44px',
                     borderRadius: '12px',
                     border: `1px solid ${payMode === mode ? 'rgba(167,139,250,0.6)' : 'rgba(255,255,255,0.1)'}`,
                     background: payMode === mode ? 'rgba(124,58,237,0.18)' : 'transparent',
@@ -1075,7 +1075,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
               disabled={disabled}
               style={{
                 width: '100%',
-                height: '52px',
+                minHeight: '52px',
                 background: '#7B2FBE',
                 border: 'none',
                 borderRadius: '100px',
@@ -1170,19 +1170,19 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
               <button
                 data-testid="checkout-topup"
                 onClick={() => { setShowInsufficientSheet(false); setShowTopUp(true); }}
-                style={{ width: '100%', height: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', color: ventsColors.white, fontSize: '16px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ width: '100%', minHeight: '54px', borderRadius: '16px', background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.14)', color: ventsColors.white, fontSize: '16px', fontWeight: 700, cursor: 'pointer' }}
               >
                 Top up wallet
               </button>
               <button
                 onClick={() => { setPaymentMethod('paystack'); setShowInsufficientSheet(false); }}
-                style={{ width: '100%', height: '54px', borderRadius: '16px', background: '#7B2FBE', border: 'none', color: ventsColors.white, fontSize: '16px', fontWeight: 700, fontFamily: 'Manrope, sans-serif', cursor: 'pointer' }}
+                style={{ width: '100%', minHeight: '54px', borderRadius: '16px', background: '#7B2FBE', border: 'none', color: ventsColors.white, fontSize: '16px', fontWeight: 700, fontFamily: 'Manrope, sans-serif', cursor: 'pointer' }}
               >
                 Pay {priceText(totalKobo)} by card instead
               </button>
               <button
                 onClick={() => setShowInsufficientSheet(false)}
-                style={{ width: '100%', height: '46px', background: 'transparent', border: 'none', color: ventsColors.ink2, fontSize: '15px', fontWeight: 700, cursor: 'pointer' }}
+                style={{ width: '100%', minHeight: '46px', background: 'transparent', border: 'none', color: ventsColors.ink2, fontSize: '15px', fontWeight: 700, cursor: 'pointer' }}
               >
                 Cancel
               </button>

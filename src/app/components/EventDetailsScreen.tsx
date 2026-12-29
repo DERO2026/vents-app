@@ -201,6 +201,8 @@ const textAction: React.CSSProperties = {
   display: 'flex', width: 'fit-content', alignItems: 'center', gap: '6px', alignSelf: 'flex-start', marginTop: '8px',
   background: 'none', border: 'none', padding: 0, cursor: 'pointer',
   color: ventsColors.accentSoft, fontSize: '13.5px', fontWeight: 600,
+  // A11Y-018: a 44px tall tap target (WCAG 2.5.8 / Apple HIG); text was ~18px.
+  minHeight: '44px',
 };
 const iconAction: React.CSSProperties = {
   width: '36px', height: '36px', borderRadius: '50%', flexShrink: 0,

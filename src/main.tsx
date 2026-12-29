@@ -11,6 +11,8 @@ import { initSentry } from './lib/sentry';
 import { installChunkRecovery } from './lib/chunkRecovery';
 import { initAnalytics } from './lib/analytics';
 import { hideNativeSplash } from './lib/native';
+import { Capacitor } from '@capacitor/core';
+import { installTextScale } from './lib/textScale';
 
 initSentry();
 // One controlled reload when a stale tab asks for a file a newer deploy
@@ -27,6 +29,8 @@ if (__VENTS_PREVIEW_READ_ONLY__) {
 // this just makes the handoff to the WebView as fast as possible when it
 // succeeds.
 hideNativeSplash();
+// A11Y-016: follow the iOS text size (no-op on web and Android).
+installTextScale(Capacitor.getPlatform());
 
 // Public legal pages are served without the app shell (and without ever
 // mounting App at all) -- this used to be a conditional early-return inside

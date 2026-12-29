@@ -1063,7 +1063,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
                         <button
                           onClick={(e) => { e.stopPropagation(); haptics.light(); setTransferTicket(ticket); }}
                           style={{
-                            flex: 1, height: '44px', display: 'flex', alignItems: 'center',
+                            flex: 1, minHeight: '44px', display: 'flex', alignItems: 'center',
                             justifyContent: 'center', gap: '6px', background: 'rgba(255,255,255,0.07)',
                             border: '1px solid rgba(255,255,255,0.14)', borderRadius: '12px',
                             color: ventsColors.white, fontSize: '14px', fontWeight: 700, cursor: 'pointer',
@@ -1075,7 +1075,7 @@ export function MyTicketsScreen({ tickets, loading, onBack, onViewTicket, onRefr
                       <button
                         onClick={(e) => { e.stopPropagation(); onViewTicket(ticket); }}
                         style={{
-                          flex: 1, height: '44px', display: 'flex', alignItems: 'center',
+                          flex: 1, minHeight: '44px', display: 'flex', alignItems: 'center',
                           justifyContent: 'center', gap: '6px', background: ventsColors.accentStrong,
                           border: 'none', borderRadius: '12px',
                           color: '#fff', fontSize: '14px', fontWeight: 700, cursor: 'pointer',
