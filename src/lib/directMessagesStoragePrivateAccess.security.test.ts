@@ -143,7 +143,8 @@ describe('ConversationScreen.tsx: DM image key extraction and signed-URL usage',
 
   it('still stores the getPublicUrl()-shaped string as image_url when sending (unchanged persisted format, no data migration)', () => {
     expect(conversationScreenSrc).toMatch(/getPublicUrl\(key\)/);
-    expect(conversationScreenSrc).toMatch(/p_image_url:\s*url/);
+    // Sent through lib/dmOutbox.ts's sendDirectMessageOnce, which passes imageUrl as p_image_url unchanged.
+    expect(conversationScreenSrc).toMatch(/imageUrl:\s*url/);
   });
 
   it('the resolution effect merges via mergeSignedImageUrls and never writes an inline fresh object on failure', () => {

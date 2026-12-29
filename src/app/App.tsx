@@ -5,6 +5,7 @@ import { rowShowsAttendanceCount } from '../lib/attendanceVisibility';
 import { onUserRealtime, closeAllUserRealtime } from '../lib/userRealtime';
 import { Sentry } from '../lib/sentry';
 import { registerPushNotifications, unregisterPushNotifications, setPushActionHandler } from '../lib/pushNotifications';
+import { clearAllOutboxes } from '../lib/dmOutbox';
 import { Capacitor } from '@capacitor/core';
 import { apiUrl } from '../lib/apiBase';
 import { getPendingVerification, clearPendingVerification } from '../lib/pendingVerification';
@@ -1087,6 +1088,7 @@ export default function App() {
       setScreen('welcome');
       clearTicketTokenCache();
       invalidateVcBalanceCache();
+      clearAllOutboxes();
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -2967,6 +2969,8 @@ export default function App() {
     // just rely on each cache's own userId check.
     clearTicketTokenCache();
     invalidateVcBalanceCache();
+    // Unsent direct messages (lib/dmOutbox.ts) are this user's text.
+    clearAllOutboxes();
     // Strict === true, not a truthy check -- this is the one call this
     // function makes that decides whether a sign-out lands on Welcome/Login
     // (the only correct destination for a plain Sign Out) or detours into

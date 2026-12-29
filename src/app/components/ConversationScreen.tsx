@@ -11,6 +11,10 @@ import { withTimeoutFallback } from '../../lib/withTimeoutFallback';
 import { haptics } from '../../lib/haptics';
 import { pickImage } from '../../lib/pickImage';
 import { isOnline as isDeviceOnline } from '../../lib/isOnline';
+import {
+  type OutboxItem, loadOutbox, saveOutbox, removeFromOutbox, newClientMessageId,
+  sendDirectMessageOnce, isTransientSendError, isBlockedSendError,
+} from '../../lib/dmOutbox';
 import { Sentry } from '../../lib/sentry';
 
 interface ConversationScreenProps {
@@ -34,7 +38,7 @@ interface DM {
   created_at: string;
   read_at?: string | null;
   /** Client-only: set on optimistic messages not yet confirmed by the server. */
-  _pending?: 'sending' | 'queued';
+  _pending?: 'sending' | 'queued' | 'failed';
 }
 
 type RequestStatus = 'loading' | 'accepted' | 'pending_incoming' | 'pending_outgoing' | 'declined';
@@ -74,7 +78,14 @@ export function mergeSignedImageUrls(
 
 export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle, onBack, onNavigateToProfile }: ConversationScreenProps) {
   const [messages, setMessages] = useState<DM[]>([]);
-  const [pendingMessages, setPendingMessages] = useState<DM[]>([]);
+  // Unsent messages (see lib/dmOutbox.ts): persisted per conversation so a
+  // queued message survives leaving the chat or the app closing, and each
+  // keeps one client_message_id so a retry can never create a duplicate.
+  const [pendingMessages, setPendingMessages] = useState<OutboxItem[]>(() => loadOutbox(currentUser.id, otherUser.id));
+  const pendingRef = useRef<OutboxItem[]>(pendingMessages);
+  pendingRef.current = pendingMessages;
+  const inFlightRef = useRef<Set<string>>(new Set());
+  useEffect(() => { saveOutbox(currentUser.id, otherUser.id, pendingMessages); }, [currentUser.id, otherUser.id, pendingMessages]);
   const [reactions, setReactions] = useState<Record<string, { emoji: string; user_id: string }[]>>({});
   const [body, setBody] = useState('');
   const [loading, setLoading] = useState(true);
@@ -339,9 +350,9 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
       const { data: urlData } = supabase.storage.from('direct_messages').getPublicUrl(key);
       const url = urlData?.publicUrl;
       if (!url) throw new Error('No URL');
-      const { error } = await supabase.rpc('send_direct_message', {
-        p_recipient_id: otherUser.id, p_body: '', p_event_id: eventId || null,
-        p_image_url: url, p_media_type: 'image', p_reply_to_id: null,
+      const { error } = await sendDirectMessageOnce({
+        recipientId: otherUser.id, body: '', eventId: eventId || null,
+        imageUrl: url, mediaType: 'image', replyToId: null, clientMessageId: newClientMessageId(),
       });
       if (error) throw error;
       await load();
@@ -379,47 +390,83 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  async function attemptSend(localId: string, text: string, replyToId: string | null, attempt: number) {
-    if (!(await isDeviceOnline())) {
-      if (isMountedRef.current) setPendingMessages(prev => prev.map(m => m.id === localId ? { ...m, _pending: 'queued' } : m));
-      return;
-    }
-    if (isMountedRef.current) setPendingMessages(prev => prev.map(m => m.id === localId ? { ...m, _pending: 'sending' } : m));
+  const setPendingState = (localId: string, patch: Partial<OutboxItem>) => {
+    if (isMountedRef.current) setPendingMessages(prev => prev.map(m => m.id === localId ? { ...m, ...patch } : m));
+  };
+
+  async function attemptSend(localId: string, attempt: number) {
+    const item = pendingRef.current.find(m => m.id === localId);
+    // Gone (already sent), failed (waits for a tap), or already being sent by
+    // another trigger (retry timer vs. the 'online' event): never send twice.
+    if (!item || item._pending === 'failed' || inFlightRef.current.has(localId)) return;
+    if (!(await isDeviceOnline())) { setPendingState(localId, { _pending: 'queued' }); return; }
+    if (inFlightRef.current.has(localId)) return;
+    inFlightRef.current.add(localId);
+    setPendingState(localId, { _pending: 'sending', error: undefined });
     try {
-      const { error } = await supabase.rpc('send_direct_message', {
-        p_recipient_id: otherUser.id, p_body: text, p_event_id: eventId || null,
-        p_image_url: null, p_media_type: null, p_reply_to_id: replyToId,
+      const { error } = await sendDirectMessageOnce({
+        recipientId: item.recipient_id, body: item.body, eventId: item.event_id,
+        replyToId: item.reply_to_id, clientMessageId: item.id,
       });
       if (error) throw error;
+      // Sent: drop it from storage directly too, so a send that completes
+      // after this screen closed is not re-sent from the outbox next time.
+      removeFromOutbox(currentUser.id, otherUser.id, localId);
       if (!isMountedRef.current) return;
       setPendingMessages(prev => prev.filter(m => m.id !== localId));
       await load();
       loadRequestStatus();
     } catch (e: any) {
-      if (String(e?.message || e).includes('blocked') || String(e?.message || e).includes('not accepting')) {
+      if (isBlockedSendError(e)) {
+        removeFromOutbox(currentUser.id, otherUser.id, localId);
         if (isMountedRef.current) {
           setPendingMessages(prev => prev.filter(m => m.id !== localId));
           flash(e?.message || 'This message could not be delivered.');
         }
         return;
       }
+      if (!isTransientSendError(e)) {
+        // Retrying cannot help (rate limit, validation, auth): stop and let
+        // the user decide, instead of retrying forever.
+        setPendingState(localId, { _pending: 'failed', error: String(e?.message || 'Not sent') });
+        return;
+      }
       const delay = Math.min(30000, 1000 * 2 ** attempt);
-      if (isMountedRef.current) setPendingMessages(prev => prev.map(m => m.id === localId ? { ...m, _pending: 'queued' } : m));
-      setTimeout(() => { if (isMountedRef.current) attemptSend(localId, text, replyToId, attempt + 1); }, delay);
+      setPendingState(localId, { _pending: 'queued' });
+      setTimeout(() => { if (isMountedRef.current) attemptSend(localId, attempt + 1); }, delay);
+    } finally {
+      inFlightRef.current.delete(localId);
     }
   }
 
+  // Resume whatever was left in this conversation's outbox.
+  useEffect(() => {
+    pendingRef.current.filter(m => m._pending !== 'failed').forEach(m => attemptSend(m.id, 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     function flushQueueOnReconnect() {
-      setPendingMessages(prev => {
-        prev.forEach(m => attemptSend(m.id, m.body, m.reply_to_id || null, 0));
-        return prev;
-      });
+      pendingRef.current.filter(m => m._pending === 'queued').forEach(m => attemptSend(m.id, 0));
     }
     window.addEventListener('online', flushQueueOnReconnect);
     return () => window.removeEventListener('online', flushQueueOnReconnect);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function retryFailed(localId: string) {
+    const item = pendingRef.current.find(m => m.id === localId);
+    if (!item) return;
+    const next = pendingRef.current.map(m => m.id === localId ? { ...m, _pending: 'queued' as const, error: undefined } : m);
+    pendingRef.current = next;
+    setPendingMessages(next);
+    attemptSend(localId, 0);
+  }
+
+  function discardFailed(localId: string) {
+    removeFromOutbox(currentUser.id, otherUser.id, localId);
+    setPendingMessages(prev => prev.filter(m => m.id !== localId));
+  }
 
   async function sendMessage() {
     const text = body.trim();
@@ -429,12 +476,15 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
     setBody('');
     const replyToId = replyTo?.id || null;
     setReplyTo(null);
-    const localId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setPendingMessages(prev => [...prev, {
-      id: localId, sender_id: currentUser.id, recipient_id: otherUser.id,
-      body: text, reply_to_id: replyToId, created_at: new Date().toISOString(), _pending: 'sending',
-    }]);
-    attemptSend(localId, text, replyToId, 0);
+    const item: OutboxItem = {
+      id: newClientMessageId(), sender_id: currentUser.id, recipient_id: otherUser.id,
+      body: text, reply_to_id: replyToId, event_id: eventId || null,
+      created_at: new Date().toISOString(), _pending: 'sending',
+    };
+    const next = [...pendingRef.current, item];
+    pendingRef.current = next;
+    setPendingMessages(next);
+    attemptSend(item.id, 0);
   }
 
   async function respondToRequest(action: 'accept' | 'decline') {
@@ -661,7 +711,7 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
           </div>
         ) : messages.length === 0 && pendingMessages.length === 0 ? (
           <p style={{ color: ventsColors.ink2, textAlign: 'center', padding: '20px', fontSize: '13px' }}>No messages yet. Say hello!</p>
-        ) : [...messages, ...pendingMessages].map((m) => {
+        ) : [...messages, ...(pendingMessages as DM[])].map((m) => {
           const isMine = m.sender_id === currentUser.id;
           const isDeleted = m.deleted_by_sender;
           const msgReactions = reactions[m.id] || [];
@@ -711,8 +761,14 @@ export function ConversationScreen({ currentUser, otherUser, eventId, eventTitle
                 {!isDeleted && (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '3px', marginTop: '4px' }}>
                     <span style={{ color: isMine ? 'rgba(255,255,255,0.55)' : ventsColors.ink2, fontSize: '10px' }}>
-                      {m._pending === 'queued' ? 'Waiting for connection…' : m._pending === 'sending' ? 'Sending…' : formatTime(m.created_at)}
+                      {m._pending === 'queued' ? 'Waiting for connection…' : m._pending === 'sending' ? 'Sending…' : m._pending === 'failed' ? 'Not sent' : formatTime(m.created_at)}
                     </span>
+                    {m._pending === 'failed' && (
+                      <>
+                        <button type="button" data-testid="dm-retry" onClick={() => retryFailed(m.id)} style={{ background: 'none', border: 'none', color: ventsColors.accentSoft, fontSize: '10px', fontWeight: 700, cursor: 'pointer', padding: '0 0 0 4px' }}>Retry</button>
+                        <button type="button" data-testid="dm-discard" onClick={() => discardFailed(m.id)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', fontSize: '10px', cursor: 'pointer', padding: '0 0 0 4px' }}>Remove</button>
+                      </>
+                    )}
                     {isMine && !m._pending && (m.read_at
                       ? <CheckCheck size={12} color={ventsColors.accentSoft} />
                       : <Check size={12} color="rgba(255,255,255,0.4)" />
