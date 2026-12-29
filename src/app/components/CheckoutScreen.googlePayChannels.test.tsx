@@ -35,7 +35,7 @@ beforeEach(() => {
   mockOpenPaystackPopup.mockReset();
   mockRpc.mockReset();
   mockRpc.mockImplementation((name: string) => {
-    if (name === 'create_pending_purchase') {
+    if (String(name).startsWith('create_pending_purchase')) {
       return Promise.resolve({ data: { payment_ref: 'vnt_order_1', amount_kobo: 525000 }, error: null });
     }
     if (name === 'initiate_ticket_payment_attempt') {

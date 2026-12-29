@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const rpc = vi.fn();
 vi.mock('./supabase', () => ({ supabase: { rpc: (n: string, a: any) => rpc(n, a) } }));
 
-import { payTicketWithWallet, WALLET_CONFIRM_TIMEOUT_MS } from './userWallet';
+import { payTicketWithWallet, payServiceBookingWithWallet, WALLET_CONFIRM_TIMEOUT_MS } from './userWallet';
 
 beforeEach(() => { rpc.mockReset(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -48,5 +48,29 @@ describe('DEF-013: only a server-raised error is a definite failure', () => {
     rpc.mockResolvedValue({ data: 'confirmed', error: null });
     await payTicketWithWallet('vnt_order_9');
     expect(rpc).toHaveBeenCalledWith('confirm_ticket_payment_via_wallet', { p_payment_ref: 'vnt_order_9' });
+  });
+});
+
+describe('service booking Wallet confirm: same 25 s bound and unconfirmed outcome', () => {
+  it('a call that never answers is unconfirmed at 25 s, not before', async () => {
+    vi.useFakeTimers();
+    rpc.mockReturnValue(new Promise(() => {}));
+    let settled: any = null;
+    payServiceBookingWithWallet('bk_1').then((r) => { settled = r; });
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(settled).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled?.status).toBe('unconfirmed');
+  });
+  it('a transport failure is unconfirmed; a server error is a definite error', async () => {
+    rpc.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect((await payServiceBookingWithWallet('bk')).status).toBe('unconfirmed');
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'Not authorized for this booking', code: 'P0001' } });
+    expect((await payServiceBookingWithWallet('bk')).status).toBe('error');
+  });
+  it('calls confirm_service_booking_payment_via_wallet with p_reference', async () => {
+    rpc.mockResolvedValue({ data: 'already_paid', error: null });
+    expect((await payServiceBookingWithWallet('bk_9')).status).toBe('success');
+    expect(rpc).toHaveBeenCalledWith('confirm_service_booking_payment_via_wallet', { p_reference: 'bk_9' });
   });
 });

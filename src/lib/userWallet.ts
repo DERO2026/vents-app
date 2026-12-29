@@ -58,7 +58,7 @@ export async function fetchMyWalletTransactions(limit = 50, offset = 0): Promise
 
 export interface WalletPaymentResult {
   /**
-   * 'unconfirmed' (ticket wallet payments only): the call timed out or never
+   * 'unconfirmed': the call timed out or never
    * got an answer from the server, so the debit MAY have happened. The caller
    * must not call it a failure and must retry with the SAME payment_ref --
    * the server answers 'already_paid' if the first attempt went through
@@ -102,14 +102,15 @@ const UNCONFIRMED: WalletPaymentResult = {
   error: "We couldn't confirm your Wallet payment yet. Tap Pay again to check it -- it will not charge you a second time.",
 };
 
-export async function payTicketWithWallet(
-  paymentRef: string,
-  timeoutMs: number = WALLET_CONFIRM_TIMEOUT_MS,
+async function boundedWalletConfirm(
+  rpcName: string,
+  args: Record<string, string>,
+  timeoutMs: number,
 ): Promise<WalletPaymentResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs); });
   try {
-    const call = Promise.resolve(supabase.rpc('confirm_ticket_payment_via_wallet', { p_payment_ref: paymentRef }));
+    const call = Promise.resolve(supabase.rpc(rpcName, args));
     const outcome = await Promise.race([call, timeout]);
     if (outcome === 'timeout') return UNCONFIRMED;
     const { data, error } = outcome as { data: unknown; error: { message: string; code?: string } | null };
@@ -126,15 +127,23 @@ export async function payTicketWithWallet(
   }
 }
 
-// Pay for an existing Services marketplace booking (payment_ref from
-// create_service_booking) directly out of the caller's own VENTS Wallet
-// balance -- 0066_wallet_payments.sql's
-// confirm_service_booking_payment_via_wallet. Same reasoning as
-// payTicketWithWallet above.
-export async function payServiceBookingWithWallet(paymentRef: string): Promise<WalletPaymentResult> {
-  const { data, error } = await supabase.rpc('confirm_service_booking_payment_via_wallet', { p_reference: paymentRef });
-  if (error) return { status: 'error', error: error.message };
-  return parseWalletConfirmStatus(data as string);
+export async function payTicketWithWallet(
+  paymentRef: string,
+  timeoutMs: number = WALLET_CONFIRM_TIMEOUT_MS,
+): Promise<WalletPaymentResult> {
+  return boundedWalletConfirm('confirm_ticket_payment_via_wallet', { p_payment_ref: paymentRef }, timeoutMs);
+}
+
+// Same bound and the same 'unconfirmed' outcome as payTicketWithWallet:
+// confirm_service_booking_payment_via_wallet (0066) is idempotent per
+// reference (row lock; 'already_paid' on a repeat), so the caller must
+// re-check the SAME booking reference after an unconfirmed answer instead of
+// creating a new booking (which would be debited again).
+export async function payServiceBookingWithWallet(
+  paymentRef: string,
+  timeoutMs: number = WALLET_CONFIRM_TIMEOUT_MS,
+): Promise<WalletPaymentResult> {
+  return boundedWalletConfirm('confirm_service_booking_payment_via_wallet', { p_reference: paymentRef }, timeoutMs);
 }
 
 // Resolves the first ticket id for a wallet-ticket-purchase's payment_ref,

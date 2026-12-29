@@ -37,7 +37,7 @@ beforeEach(() => {
   rpc.mockImplementation((name: string) => {
     if (name === 'ticket_fee_quote') return Promise.resolve({ data: { fee_model: 'v3_15_35', quantity: 1, unit_face_kobo: UNIT, face_kobo: UNIT, service_fee_kobo: FEE,
       discount_kobo: 0, total_kobo: UNIT + FEE, organizer_deduction_kobo: 17500, organizer_net_kobo: UNIT - 17500, vents_revenue_kobo: FEE + 17500, service_fee_bps: 150, organizer_deduction_bps: 350 }, error: null });
-    if (name === 'create_pending_purchase') return Promise.resolve({ data: { payment_ref: 'vnt_order_1', amount_kobo: UNIT + FEE }, error: null });
+    if (String(name).startsWith('create_pending_purchase')) return Promise.resolve({ data: { payment_ref: 'vnt_order_1', amount_kobo: UNIT + FEE }, error: null });
     if (name === 'initiate_ticket_payment_attempt') return Promise.resolve({ data: { reference: 'vnt_attempt_1', amount_kobo: UNIT + FEE }, error: null });
     if (name === 'initiate_wallet_deposit') return Promise.resolve({ data: { reference: 'wdep_top', amountKobo: 412500 }, error: null });
     return Promise.resolve({ data: null, error: null });

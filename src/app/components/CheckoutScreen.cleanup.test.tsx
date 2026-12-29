@@ -36,12 +36,12 @@ beforeEach(() => {
         discount_kobo: 0, total_kobo: (UNIT + FEE) * qty, organizer_deduction_kobo: 0, organizer_net_kobo: UNIT * qty, vents_revenue_kobo: FEE * qty,
         service_fee_bps: 500, organizer_deduction_bps: 0 }, error: null });
     }
-    if (name === 'create_pending_purchase') {
+    if (String(name).startsWith('create_pending_purchase')) {
       const n = Array.isArray(args?.p_attendees) ? args.p_attendees.length : 1;
       return Promise.resolve({ data: { payment_ref: 'vnt_order_1', amount_kobo: (UNIT + FEE) * n }, error: null });
     }
     if (name === 'initiate_ticket_payment_attempt') {
-      const call = mockRpc.mock.calls.find((c) => c[0] === 'create_pending_purchase');
+      const call = mockRpc.mock.calls.find((c) => String(c[0]).startsWith('create_pending_purchase'));
       const n = Array.isArray(call?.[1]?.p_attendees) ? call![1].p_attendees.length : 1;
       return Promise.resolve({ data: { reference: 'vnt_attempt_1', amount_kobo: (UNIT + FEE) * n }, error: null });
     }
@@ -84,7 +84,7 @@ async function pay() {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
   });
 }
-const pendingPurchaseCall = () => mockRpc.mock.calls.find((c) => c[0] === 'create_pending_purchase');
+const pendingPurchaseCall = () => mockRpc.mock.calls.find((c) => String(c[0]).startsWith('create_pending_purchase'));
 
 describe('checkout: one payment selector', () => {
   it('shows the Payment Method section once and no duplicate selector in the sticky Pay area', async () => {

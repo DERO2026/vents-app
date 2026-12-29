@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPendingPurchaseOnce, forgetRequestKey, type PurchaseIntent } from '../../lib/purchaseRequestKey';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { ArrowLeft, Lock, Tag, AlertCircle, Users, CheckCircle2 } from 'lucide-react';
 import { Event, TicketType, PurchasedTicket, TicketAttendee } from './types';
@@ -337,6 +338,14 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     onSuccess(ticket);
   };
 
+  const purchaseIntent = (attendees: TicketAttendee[]): PurchaseIntent => ({
+    userId: currentUser?.id ?? '',
+    eventId: event.id,
+    ticketType: ticketType?.name ?? '',
+    attendees,
+    promoCode: promoApplied ? promoCode.trim() : null,
+  });
+
   const completeWalletPayment = async (
     reference: string,
     intent: string,
@@ -352,6 +361,7 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     }
     if (result.status === 'success') {
       unconfirmedWalletRef.current = null;
+      forgetRequestKey(purchaseIntent(attendees));
       const ticket: PurchasedTicket = {
         event,
         ticketType,
@@ -482,14 +492,37 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
     let reference: string;
     let amountKobo: number;
     try {
-      const { data, error } = await supabase.rpc('create_pending_purchase', {
-        p_event_id: event.id,
-        p_ticket_type: ticketType.name,
-        p_attendees: attendees,
-        p_promo_code: promoApplied ? promoCode.trim() : null,
-        ...(payMode === 'someone-else' ? { p_payer_identifier: payerIdentifierTrimmed } : {}),
-      });
-      if (error) throw error;
+      let data: any;
+      if (payMode === 'self' && currentUser?.id) {
+        // DEF-013 (0267): one order per request key, kept on the device.
+        data = await createPendingPurchaseOnce(purchaseIntent(attendees), {
+          p_event_id: event.id,
+          p_ticket_type: ticketType.name,
+          p_attendees: attendees,
+          p_promo_code: promoApplied ? promoCode.trim() : null,
+        });
+        if (data?.already_paid && data?.payment_ref) {
+          // Paid earlier (answer lost / app closed): show the ticket, never charge again.
+          forgetRequestKey(purchaseIntent(attendees));
+          unconfirmedWalletRef.current = null;
+          onSuccess({
+            event, ticketType, quantity, ticketId: data.payment_ref, purchasedAt: new Date().toISOString(),
+            totalAmount: total, holderName: purchaserName, holderEmail: payerEmail, attendees,
+            promoCode: promoApplied ? promoCode.trim() : undefined, skipPaymentVerification: true,
+          });
+          return;
+        }
+      } else {
+        const res = await supabase.rpc('create_pending_purchase', {
+          p_event_id: event.id,
+          p_ticket_type: ticketType.name,
+          p_attendees: attendees,
+          p_promo_code: promoApplied ? promoCode.trim() : null,
+          ...(payMode === 'someone-else' ? { p_payer_identifier: payerIdentifierTrimmed } : {}),
+        });
+        if (res.error) throw res.error;
+        data = res.data;
+      }
       if ((data as any)?.payer_not_found) {
         payingRef.current = false;
         setPaymentLoading(false);
@@ -625,6 +658,9 @@ export function CheckoutScreen({ event, ticketType, quantity, currentUser, onBac
             attendees,
             promoCode: promoApplied ? promoCode.trim() : undefined,
           };
+          // Paystack confirmed the charge: this order is done, so the next
+          // identical order is a new purchase (DEF-013 request key).
+          forgetRequestKey(purchaseIntent(attendees));
           // Purchase completion tracked downstream (App.handleTicketPurchase).
           // Deliberately leave payingRef/paymentLoading locked — this screen
           // is about to be navigated away from on success, not reused.

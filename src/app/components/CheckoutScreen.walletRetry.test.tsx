@@ -34,7 +34,7 @@ beforeEach(() => {
     if (name === 'ticket_fee_quote') return Promise.resolve({ data: { fee_model: 'v3_15_35', quantity: 1, unit_face_kobo: UNIT, face_kobo: UNIT, service_fee_kobo: FEE,
       discount_kobo: 0, total_kobo: UNIT + FEE, organizer_deduction_kobo: 17500, organizer_net_kobo: UNIT - 17500, vents_revenue_kobo: FEE + 17500, service_fee_bps: 150, organizer_deduction_bps: 350 }, error: null });
     // The server mints a NEW reference each time (the first purchase is no longer 'pending').
-    if (name === 'create_pending_purchase') { orders++; return Promise.resolve({ data: { payment_ref: `vnt_order_${orders}`, amount_kobo: UNIT + FEE }, error: null }); }
+    if (String(name).startsWith('create_pending_purchase')) { orders++; return Promise.resolve({ data: { payment_ref: `vnt_order_${orders}`, amount_kobo: UNIT + FEE }, error: null }); }
     return Promise.resolve({ data: null, error: null });
   });
 });
@@ -55,7 +55,7 @@ async function mount() {
 const click = async (el: Element | null | undefined) => { expect(el).toBeTruthy(); await act(async () => { (el as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true })); await tick(); }); };
 const pay = () => Array.from(container!.querySelectorAll('button')).find((b) => /^Pay ₦/.test(b.textContent || ''))!;
 const chooseWallet = () => click(container!.querySelector('[data-testid="pay-method-wallet"]'));
-const creates = () => rpc.mock.calls.filter((c) => c[0] === 'create_pending_purchase').length;
+const creates = () => rpc.mock.calls.filter((c) => String(c[0]).startsWith('create_pending_purchase')).length;
 
 describe('DEF-013: an unconfirmed Wallet payment is re-checked, never re-bought', () => {
   it('second tap re-confirms the SAME reference and does not create a new purchase', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { pinUnconfirmed, getPin, clearPin } from '../../lib/unconfirmedWalletPin';
 import { flyerScrim } from '../../lib/flyerScrim';
 import { ArrowLeft, MapPin, Tag, Zap, MessageCircle, Check, Bookmark, Share2, Link as LinkIcon } from 'lucide-react';
 import { shareLink } from '../../lib/shareLink';
@@ -246,9 +247,39 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
       return;
     }
 
+    // DEF-013: an earlier Wallet payment for this provider whose answer was
+    // lost is re-checked first, never booked and debited again.
+    const pinScope = `service-booking:${providerId}`;
+    const pinIntent = JSON.stringify([paymentMethod, scheduledDate || null, scheduledTime || null,
+      selectedServices.map((s) => [s.id, selection[s.id] || 1]).sort()]);
+    const pin = getPin(pinScope);
+    if (pin && (pin.intent !== pinIntent || paymentMethod !== 'wallet')) {
+      setBookingError('Your last Wallet payment for this provider could not be confirmed yet. Pay with VENTS Wallet for the same booking to check it, or check your Wallet history before booking again.');
+      return;
+    }
+
     bookingRef.current = true;
     setBooking(true);
     setBookingError(null);
+    if (pin) {
+      const again = await payServiceBookingWithWallet(pin.ref);
+      bookingRef.current = false;
+      setBooking(false);
+      if (again.status === 'success') {
+        clearPin(pinScope);
+        logServiceMarketplaceEvent('payment_completed', { providerId });
+        setBookingSuccess(true);
+        setSelection({});
+      } else if (again.status === 'unconfirmed') {
+        setBookingError(again.error || "We couldn't confirm your Wallet payment yet. Tap again to check it.");
+      } else {
+        clearPin(pinScope);
+        setBookingError(again.status === 'insufficient_balance'
+          ? 'Insufficient Wallet balance. Choose Paystack or top up your Wallet first.'
+          : again.error || 'Wallet payment could not be completed.');
+      }
+      return;
+    }
     logServiceMarketplaceEvent('booking_initiated', { providerId, metadata: { serviceCount: selectedServices.length } });
     try {
       const result = await createServiceBooking(
@@ -261,6 +292,13 @@ export function ServiceProviderProfileScreen({ providerId, initialProvider, onBa
       if (paymentMethod === 'wallet') {
         logServiceMarketplaceEvent('payment_attempted', { providerId, bookingId: result.bookingId });
         const walletResult = await payServiceBookingWithWallet(result.paymentRef);
+        if (walletResult.status === 'unconfirmed') {
+          pinUnconfirmed(pinScope, pinIntent, result.paymentRef);
+          bookingRef.current = false;
+          setBooking(false);
+          setBookingError(walletResult.error || "We couldn't confirm your Wallet payment yet. Tap again to check it.");
+          return;
+        }
         if (walletResult.status !== 'success') {
           bookingRef.current = false;
           setBooking(false);
