@@ -155,7 +155,21 @@ export function NotificationsScreen({
     } catch { /* tab badge only; the main badge is App's */ }
   };
 
-  const fetchNotifications = async () => {
+  // Pages are keyset-paginated on (created_at, id), newest first. The old
+  // offset pagination (.range(items.length, ...)) skipped a row for every
+  // notification deleted on this screen and repeated rows when new ones
+  // arrived, and a realtime refresh replaced the whole list with the first
+  // page, dropping everything the user had already loaded with Load more.
+  const olderThan = (last: Notification) =>
+    `created_at.lt."${last.createdAt}",and(created_at.eq."${last.createdAt}",id.lt.${last.id})`;
+  const mergeById = (first: Notification[], rest: Notification[]) => {
+    const seen = new Set(first.map((n) => n.id));
+    return [...first, ...rest.filter((n) => !seen.has(n.id))];
+  };
+
+  // merge=true (realtime refresh): replace the newest page but keep the
+  // older rows already loaded below it.
+  const fetchNotifications = async (merge = false) => {
     if (!currentUser?.id) return;
     const myReq = ++reqIdRef.current;
     setLoading(true);
@@ -166,13 +180,21 @@ export function NotificationsScreen({
         .select('*')
         .eq('user_id', currentUser.id))
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(PAGE_SIZE);
 
       if (error) throw error;
       if (myReq !== reqIdRef.current) return; // a newer fetch superseded this one
       if (data) {
-        setHasMore(data.length === PAGE_SIZE);
-        setItems(data.map(mapRow));
+        const page = data.map(mapRow);
+        if (merge && page.length === PAGE_SIZE) {
+          const oldest = page[page.length - 1];
+          setItems((prev) => mergeById(page, prev.filter((n) =>
+            n.createdAt < oldest.createdAt || (n.createdAt === oldest.createdAt && n.id < oldest.id))));
+        } else {
+          setHasMore(data.length === PAGE_SIZE);
+          setItems(page);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch notifications:", err);
@@ -188,17 +210,21 @@ export function NotificationsScreen({
     if (!currentUser?.id || loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
-      const { data, error } = await scoped(supabase
+      const last = items[items.length - 1];
+      let q = scoped(supabase
         .from('notifications')
         .select('*')
-        .eq('user_id', currentUser.id))
+        .eq('user_id', currentUser.id));
+      if (last?.createdAt) q = q.or(olderThan(last));
+      const { data, error } = await q
         .order('created_at', { ascending: false })
-        .range(items.length, items.length + PAGE_SIZE - 1);
+        .order('id', { ascending: false })
+        .limit(PAGE_SIZE);
 
       if (error) throw error;
       if (data) {
         setHasMore(data.length === PAGE_SIZE);
-        setItems((prev) => [...prev, ...data.map(mapRow)]);
+        setItems((prev) => mergeById(prev, data.map(mapRow)));
       }
     } catch (err) {
       console.error("Failed to load more notifications:", err);
@@ -241,7 +267,7 @@ export function NotificationsScreen({
     // trigger signals new_notification here. Only I can join it (0199).
     // The channel is shared with App's badge listener (userRealtime), so
     // leaving this screen only drops this handler, never the channel.
-    return onUserRealtime(currentUser.id, 'new_notification', () => { fetchNotifications(); refreshCounts(); });
+    return onUserRealtime(currentUser.id, 'new_notification', () => { fetchNotifications(true); refreshCounts(); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id]);
 
@@ -584,7 +610,7 @@ export function NotificationsScreen({
               <p style={{ color: ventsColors.ink3, fontSize: '12.5px', margin: 0, textAlign: 'center', padding: '0 24px' }}>{loadError}</p>
             </div>
             <button
-              onClick={fetchNotifications}
+              onClick={() => fetchNotifications()}
               style={{ background: 'rgba(239,68,68,0.12)', border: `1px solid ${ventsColors.error}`, borderRadius: '12px', padding: '10px 20px', color: ventsColors.error, fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
             >
               Retry
