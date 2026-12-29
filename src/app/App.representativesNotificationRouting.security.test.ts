@@ -23,7 +23,7 @@ let router: string;
 
 beforeAll(() => {
   src = readFileSync(join(__dirname, 'App.tsx'), 'utf8');
-  const start = src.indexOf('pushActionRef.current = (data: Record<string, any>) => {');
+  const start = src.indexOf('pushActionRef.current = (data: Record<string, any>');
   const end = src.indexOf('const routeNotification = useCallback(', start);
   router = src.slice(start, end);
 });

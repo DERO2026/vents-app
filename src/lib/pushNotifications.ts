@@ -101,8 +101,18 @@ async function persistToken(userId: string, token: string) {
 // Set by App.tsx so a tapped notification can navigate — kept outside React
 // state since this fires from a native plugin listener, not a component.
 let pushActionHandler: ((data: Record<string, any>) => void) | null = null;
+// A tap that arrives before App.tsx has registered its router (cold start
+// from a notification) is held here and delivered once it registers, rather
+// than dropped. Only the latest tap is kept.
+let pendingPushAction: Record<string, any> | null = null;
+
 export function setPushActionHandler(handler: ((data: Record<string, any>) => void) | null) {
   pushActionHandler = handler;
+  if (handler && pendingPushAction) {
+    const data = pendingPushAction;
+    pendingPushAction = null;
+    handler(data);
+  }
 }
 
 /**
@@ -164,7 +174,9 @@ export async function registerPushNotifications(userId: string): Promise<void> {
       FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
         trackEvent('push_opened', { title: event.notification?.title || '' });
         const data = event.notification?.data as Record<string, any> | undefined;
-        if (data && pushActionHandler) pushActionHandler(data);
+        if (!data) return;
+        if (pushActionHandler) pushActionHandler(data);
+        else pendingPushAction = data;
       });
     }
 
@@ -204,6 +216,7 @@ export async function unregisterPushNotifications(userId: string): Promise<void>
     registered = false;
     currentUserId = null;
     currentToken = null;
+    pendingPushAction = null;
     let removedOne = false;
     if (token) {
       try {

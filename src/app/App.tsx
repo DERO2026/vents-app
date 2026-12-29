@@ -2516,8 +2516,19 @@ export default function App() {
       .finally(() => { setDeepLinkPending(false); });
   };
 
-  const pushActionRef = useRef<(data: Record<string, any>) => void>(() => {});
-  pushActionRef.current = (data: Record<string, any>) => {
+  const pushActionRef = useRef<(data: Record<string, any>, opts?: { fromNotification?: boolean }) => void>(() => {});
+  pushActionRef.current = (data: Record<string, any>, opts?: { fromNotification?: boolean }) => {
+    // N-10: a notification tap that cannot be resolved (unknown payload, or
+    // the record it points at is gone / no longer visible) used to do
+    // nothing -- a native push tap then just opened the app wherever it was.
+    // Now a push tap lands on the notification centre, and a tap inside the
+    // centre says the item is no longer available. Shared links
+    // (fromNotification unset) keep their old behaviour: nothing happens.
+    const openNotificationCentre = () => {
+      if (!opts?.fromNotification) return;
+      if (screen === 'notifications') { setAppToastError('That item is no longer available.'); return; }
+      setScreenStack([]); setScreen('notifications');
+    };
     // Checked before the generic data.eventId/data.userId branches below —
     // a "sale" push carries both eventId and screen:'sales-analytics', and a
     // "message" push carries userId + screen:'chat'; without this ordering
@@ -2612,6 +2623,15 @@ export default function App() {
       setScreen('representatives');
       return;
     }
+    if (data.type === 'representative_referral') {
+      // "New organizer referred" (0209): push_data carries attributionId +
+      // organizerId only -- no partnershipId/userId -- so it used to fall
+      // through every branch and do nothing. Representatives is where the
+      // referral and its reward status show.
+      setScreenStack([]);
+      setScreen('representatives');
+      return;
+    }
     if (data.requestId && data.userId) {
       // Real existing destination: ExploreScreen's own Message Requests
       // overlay (the actual production Chats screen) -- never a second
@@ -2641,7 +2661,7 @@ export default function App() {
         .eq('id', bookingId)
         .maybeSingle()
         .then(({ data: row, error: rowError }: any) => {
-          if (rowError || !row) return;
+          if (rowError || !row) { openNotificationCentre(); return; }
           if (row.customer_id === currentUser.id) {
             setScreenStack([]);
             setScreen('service-bookings');
@@ -2649,6 +2669,8 @@ export default function App() {
             setManageServicesProviderId(row.provider_id);
             setScreenStack([]);
             setScreen('provider-service-bookings');
+          } else {
+            openNotificationCentre();
           }
         });
       return;
@@ -2660,7 +2682,7 @@ export default function App() {
         .eq('id', data.eventId)
         .maybeSingle()
         .then(({ data: evtData, error: evtError }) => {
-          if (evtError || !evtData) return;
+          if (evtError || !evtData) { openNotificationCentre(); return; }
           setAnalyticsEventId(evtData.id);
           setAnalyticsEventTitle(evtData.title);
           setScreenStack([]);
@@ -2675,7 +2697,7 @@ export default function App() {
         .eq('id', data.userId)
         .maybeSingle()
         .then(({ data: userData, error: userError }) => {
-          if (userError || !userData) return;
+          if (userError || !userData) { openNotificationCentre(); return; }
           setConversationUser({
             id: userData.id,
             name: userData.full_name || userData.username || 'User',
@@ -2697,7 +2719,7 @@ export default function App() {
         .eq('id', data.eventId)
         .maybeSingle()
         .then(({ data: evtData, error: evtError }) => {
-          if (evtError || !evtData || evtData.deleted_at) return;
+          if (evtError || !evtData || evtData.deleted_at) { openNotificationCentre(); return; }
           setSelectedEvent(mapDbEventToFrontend(evtData));
           setScreenStack([]);
           setScreen('event-details');
@@ -2711,7 +2733,7 @@ export default function App() {
         .eq('id', data.userId)
         .maybeSingle()
         .then(({ data: userData, error: userError }) => {
-          if (userError || !userData) return;
+          if (userError || !userData) { openNotificationCentre(); return; }
           setSelectedUser(mapDbUserToUserProfile(userData));
           setScreenStack([]);
           setScreen('user-profile');
@@ -2729,6 +2751,16 @@ export default function App() {
       }
       setScreenStack([]); setScreen('customer-wallet'); return;
     }
+    if (data.screen === 'admin_payouts') {
+      // Withdrawal-review decisions and admin payout PIN notices (0213) for
+      // VENTS Admin: the Admin Console (payouts live there). Anyone else
+      // (a stale push on a device whose user changed) gets the centre.
+      const adminTier = currentUser?.role === 'admin' || currentUser?.role === 'sub-admin' || currentUser?.id === ROOT_UID;
+      if (adminTier) { setScreenStack([]); setScreen('admin-console'); return; }
+      openNotificationCentre();
+      return;
+    }
+    openNotificationCentre();
   };
 
   // Stable identity (never recreated) wrapping the always-current
@@ -2744,11 +2776,11 @@ export default function App() {
   }, [screen]);
 
   const routeNotification = useCallback((data: Record<string, any>) => {
-    pushActionRef.current(data);
+    pushActionRef.current(data, { fromNotification: true });
   }, []);
 
   useEffect(() => {
-    setPushActionHandler((data) => pushActionRef.current(data));
+    setPushActionHandler((data) => pushActionRef.current(data, { fromNotification: true }));
     return () => setPushActionHandler(null);
   }, []);
 
