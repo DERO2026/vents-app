@@ -26,6 +26,7 @@ import { DEFAULT_COUNTRY, isPlausibleNationalNumber } from '../../lib/countries'
 import { PickerField, PickerSheet } from './shared/PickerSheet';
 import { appVersionLabel } from '../../lib/appVersion';
 import { isMobileNativeForAiGate } from '../../lib/platform';
+import { fetchDeletionBlockers, parseDeletionBlocked, deletionBlockerMessage } from '../../lib/accountDeletionBlockers';
 
 interface SettingsScreenProps {
   currentUser: { id: string; email: string; full_name: string | null; role: string; username?: string; phone_number?: string; state?: string; vc_badge?: string; is_verified?: boolean } | null;
@@ -2364,9 +2365,19 @@ function DeleteAccountScreen({
   onDeleted: () => void;
 }) {
   const [confirmText, setConfirmText] = useState('');
-  const [step, setStep] = useState<'warn' | 'confirm' | 'done'>('warn');
+  const [step, setStep] = useState<'warn' | 'blocked' | 'confirm' | 'done'>('warn');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [blockers, setBlockers] = useState<string[]>([]);
+  const [checking, setChecking] = useState(false);
+
+  const continueToConfirm = async () => {
+    setChecking(true);
+    const codes = await fetchDeletionBlockers();
+    setChecking(false);
+    setBlockers(codes);
+    setStep(codes.length > 0 ? 'blocked' : 'confirm');
+  };
 
   const handleDelete = async () => {
     if (confirmText !== 'DELETE') return;
@@ -2379,7 +2390,11 @@ function DeleteAccountScreen({
       // even though the user is genuinely signed in.
       await getAuthToken();
       const { error: rpcErr } = await supabase.rpc('delete_own_account' as any);
-      if (rpcErr) throw rpcErr;
+      if (rpcErr) {
+        const codes = parseDeletionBlocked(rpcErr);
+        if (codes) { setBlockers(codes); setStep('blocked'); return; }
+        throw rpcErr;
+      }
       setStep('done');
       setTimeout(() => onDeleted(), 3000);
     } catch (err: any) {
@@ -2435,16 +2450,31 @@ function DeleteAccountScreen({
               <p style={{ color: '#10B981', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>What is kept:</p>
               <ul style={{ color: '#C4C9E0', fontSize: '13px', lineHeight: 1.8, paddingLeft: '20px' }}>
                 <li>Ticket purchase history (required by Nigerian law for 7 years)</li>
-                <li>Organizer wallet balance and transaction history, if any — for financial record-keeping. Contact support to withdraw a remaining balance first.</li>
+                <li>Wallet and payout transaction history, for financial record-keeping.</li>
               </ul>
+              <p style={{ color: '#C4C9E0', fontSize: '13px', lineHeight: 1.6, marginTop: '8px' }}>You can't delete your account while money or a booking is still open — for example a wallet balance, a payout, an upcoming event with tickets sold, or a refund in progress.</p>
             </div>
-            <button onClick={() => setStep('confirm')} style={{ width: '100%', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '14px', padding: '14px', color: '#EF4444', fontSize: '15px', fontWeight: 700, cursor: 'pointer', marginBottom: '8px' }}>
-              I understand, continue
+            <button onClick={continueToConfirm} disabled={checking} aria-busy={checking} style={{ width: '100%', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '14px', padding: '14px', color: '#EF4444', fontSize: '15px', fontWeight: 700, cursor: 'pointer', marginBottom: '8px' }}>
+              {checking ? 'Checking your account…' : 'I understand, continue'}
             </button>
             <button onClick={onBack} style={{ width: '100%', background: 'none', border: 'none', color: '#8B8FA8', fontSize: '14px', cursor: 'pointer', padding: '10px' }}>
               Cancel
             </button>
           </>
+        )}
+
+        {step === 'blocked' && (
+          <div data-testid="delete-account-blocked">
+            <p role="alert" style={{ color: '#F0F0FF', fontSize: '15px', fontWeight: 700, marginBottom: '8px' }}>You can't delete your account yet</p>
+            <p style={{ color: '#8B8FA8', fontSize: '13px', marginBottom: '12px', lineHeight: 1.5 }}>Resolve these first:</p>
+            <ul style={{ color: '#C4C9E0', fontSize: '13px', lineHeight: 1.7, paddingLeft: '20px', marginBottom: '16px' }}>
+              {blockers.map((code) => <li key={code}>{deletionBlockerMessage(code)}</li>)}
+            </ul>
+            <p style={{ color: '#8B8FA8', fontSize: '13px', marginBottom: '20px', lineHeight: 1.5 }}>Need help? Contact support@getvents.com.</p>
+            <button onClick={onBack} style={{ width: '100%', background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: '14px', padding: '14px', color: '#F0F0FF', fontSize: '15px', fontWeight: 700, cursor: 'pointer' }}>
+              Back to settings
+            </button>
+          </div>
         )}
 
         {step === 'confirm' && (
