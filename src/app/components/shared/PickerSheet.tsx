@@ -1,4 +1,5 @@
 import { ReactNode, useState } from 'react';
+import { useDialogA11y } from '../../../lib/useDialogA11y';
 import { Search, X, Check, ChevronDown } from 'lucide-react';
 
 export interface PickerOption {
@@ -101,6 +102,7 @@ export function PickerSheet({
   renderOption?: (option: PickerOption, isSelected: boolean) => ReactNode;
 }) {
   const [query, setQuery] = useState('');
+  const { dialogProps, titleId } = useDialogA11y({ open: true, onClose });
   const filtered = searchable
     ? options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase()))
     : options;
@@ -131,6 +133,7 @@ export function PickerSheet({
         @keyframes pickerSheetIn { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
       `}</style>
       <div
+        {...dialogProps}
         onClick={(e) => e.stopPropagation()}
         style={{
           position: 'absolute',
@@ -152,7 +155,7 @@ export function PickerSheet({
         <div style={{ width: '38px', height: '4px', borderRadius: '99px', background: 'rgba(255,255,255,0.22)', alignSelf: 'center', marginBottom: '14px', flexShrink: 0 }} />
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexShrink: 0 }}>
-          <h3 style={{ color: '#fff', fontSize: '18px', fontWeight: 800, fontFamily: 'Manrope, sans-serif', margin: 0 }}>
+          <h3 id={titleId} style={{ color: '#fff', fontSize: '18px', fontWeight: 800, fontFamily: 'Manrope, sans-serif', margin: 0 }}>
             {title}
           </h3>
           <button

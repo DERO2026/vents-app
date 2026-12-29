@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDialogA11y } from '../../../lib/useDialogA11y';
 import { adminTheme, ADMIN_NAV_ITEMS, MOBILE_PRIMARY_KEYS, ROOT_ONLY_KEYS, ADMIN_TIER_ONLY_KEYS, AdminConsoleViewKey } from './adminConsoleTheme';
 
 interface AdminMoreSheetProps {
@@ -13,6 +14,7 @@ interface AdminMoreSheetProps {
 // Mobile "More" bottom sheet (export lines ~1001-1016) — every nav area not
 // in the 4 primary bottom tabs.
 export function AdminMoreSheet({ open, onClose, onNavigate, activeView, isRoot, isSuperAdmin }: AdminMoreSheetProps) {
+  const { dialogProps } = useDialogA11y({ open, onClose });
   if (!open) return null;
   const items = ADMIN_NAV_ITEMS.filter(
     (i) => !MOBILE_PRIMARY_KEYS.includes(i.key) && (!ADMIN_TIER_ONLY_KEYS.includes(i.key) || isSuperAdmin)
@@ -25,6 +27,9 @@ export function AdminMoreSheet({ open, onClose, onNavigate, activeView, isRoot, 
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 30, display: 'flex', alignItems: 'flex-end' }}
     >
       <div
+        {...dialogProps}
+        aria-labelledby={undefined}
+        aria-label="More admin sections"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',

@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 import { AlertTriangle } from 'lucide-react';
 import { ventsColors } from '../../lib/ventsDesignTokens';
 import { openExternalUrl } from '../../lib/externalLink';
@@ -33,12 +34,14 @@ export function useExternalLinkWarning() {
 }
 
 function ExternalLinkWarningModal({ url, onCancel, onConfirm }: { url: string; onCancel: () => void; onConfirm: () => void }) {
+  const { dialogProps, titleId } = useDialogA11y({ open: true, onClose: onCancel });
   return (
     <div
       style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
       onClick={onCancel}
     >
       <div
+        {...dialogProps}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%', maxWidth: '480px', background: ventsColors.surface,
@@ -50,7 +53,7 @@ function ExternalLinkWarningModal({ url, onCancel, onConfirm }: { url: string; o
           <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(245,158,11,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <AlertTriangle size={18} color="#F59E0B" />
           </div>
-          <h3 style={{ margin: 0, color: ventsColors.white, fontSize: '17px', fontWeight: 800, fontFamily: 'Manrope, sans-serif' }}>
+          <h3 id={titleId} style={{ margin: 0, color: ventsColors.white, fontSize: '17px', fontWeight: 800, fontFamily: 'Manrope, sans-serif' }}>
             You're leaving VENTS
           </h3>
         </div>

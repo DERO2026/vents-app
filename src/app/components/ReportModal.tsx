@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 import { X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { sanitize } from '../../lib/sanitize';
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function ReportModal({ reporterId, targetType, targetId, targetName, onClose }: Props) {
+  const { dialogProps, titleId } = useDialogA11y({ open: true, onClose });
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -48,14 +50,15 @@ export function ReportModal({ reporterId, targetType, targetId, targetName, onCl
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 1000 }}
     >
       <div
+        {...dialogProps}
         onClick={(e) => e.stopPropagation()}
         style={{ width: '100%', maxWidth: '390px', background: '#090514', borderRadius: '24px 24px 0 0', padding: '20px 16px 36px', border: '1px solid rgba(255,255,255,0.08)' }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-          <span style={{ color: '#F0F0FF', fontSize: '15px', fontWeight: 700 }}>
+          <span id={titleId} style={{ color: '#F0F0FF', fontSize: '15px', fontWeight: 700 }}>
             Report {targetType === 'event' ? 'Event' : 'User'}{targetName ? `: ${targetName}` : ''}
           </span>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#8B8FA8', cursor: 'pointer', padding: '4px' }}>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', color: '#8B8FA8', cursor: 'pointer', padding: '4px' }}>
             <X size={18} />
           </button>
         </div>

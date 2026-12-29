@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 
 // VENTS Cents "?" info experience (Prompt 2): a polished, native-feeling
 // explanation of the VC economy, built entirely from values the caller
@@ -59,6 +60,7 @@ export function VentsCentsInfoModal({
   // 2 VC = N1 when vc_naira_per_1000 (app_config) = 500 -- derived here, not
   // a second hardcoded constant: naira per VC = ngnPer1000Vc / 1000.
   const vcPerNaira = ngnPer1000Vc > 0 ? Math.round(1000 / ngnPer1000Vc) : null;
+  const { dialogProps, titleId } = useDialogA11y({ open: true, onClose });
 
   return (
     <div
@@ -66,6 +68,7 @@ export function VentsCentsInfoModal({
       onClick={onClose}
     >
       <div
+        {...dialogProps}
         data-testid="vc-info-modal"
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -83,7 +86,7 @@ export function VentsCentsInfoModal({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-          <span style={{ color: '#F0F0FF', fontSize: '17px', fontWeight: 800 }}>About VENTS Cents</span>
+          <span id={titleId} style={{ color: '#F0F0FF', fontSize: '17px', fontWeight: 800 }}>About VENTS Cents</span>
           <button
             onClick={onClose}
             aria-label="Close"

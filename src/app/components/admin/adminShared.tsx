@@ -4,6 +4,7 @@
 // the new console uses this same ConfirmModal, so behavior is identical to
 // what admins already relied on.
 import React, { useState } from 'react';
+import { useDialogA11y } from '../../../lib/useDialogA11y';
 import { AlertCircle, Copy, CheckCircle } from 'lucide-react';
 
 export function ConfirmModal({
@@ -37,20 +38,21 @@ export function ConfirmModal({
   const showReasonField = requireReason || optionalReason;
   const typedMatches = !typedConfirmationText || typedValue.trim().toUpperCase() === typedConfirmationText.toUpperCase();
   const reasonOk = !requireReason || reasonValue.trim().length > 0;
+  const { dialogProps, titleId } = useDialogA11y({ open: true, onClose: onCancel });
 
   return (
     <div style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '24px',
     }}>
-      <div style={{
+      <div {...dialogProps} role="alertdialog" style={{
         background: '#090514', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '20px',
         padding: '28px 24px', maxWidth: '340px', width: '100%', textAlign: 'center',
       }}>
         <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
           <AlertCircle size={24} color="#EF4444" />
         </div>
-        <h3 style={{ color: '#F0F0FF', fontSize: '17px', fontWeight: 800, margin: '0 0 8px', fontFamily: 'Manrope, sans-serif' }}>{title}</h3>
+        <h3 id={titleId} style={{ color: '#F0F0FF', fontSize: '17px', fontWeight: 800, margin: '0 0 8px', fontFamily: 'Manrope, sans-serif' }}>{title}</h3>
         <p style={{ color: '#8B8FA8', fontSize: '13px', lineHeight: 1.5, margin: '0 0 24px' }}>{message}</p>
         {typedConfirmationText && (
           <div style={{ marginBottom: '20px', textAlign: 'left' }}>
