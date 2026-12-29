@@ -19,17 +19,17 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | NOT STARTED | 1 |
 | IN PROGRESS | 0 |
 | IMPLEMENTED — NOT TESTED | 0 |
-| TESTED — NOT VERIFIED | 13 |
+| TESTED — NOT VERIFIED | 17 |
 | OWNER APPROVAL REQUIRED | 16 |
-| BLOCKED | 17 |
+| BLOCKED | 14 |
 | VERIFIED COMPLETE | 0 |
-| NEEDS VERIFICATION | 21 |
+| NEEDS VERIFICATION | 20 |
 | **Total** | **68** |
 
 | Recovery label | Count |
 |---|---|
-| RECOVERED | 22 |
-| RECONSTRUCTED | 26 |
+| RECOVERED | 20 |
+| RECONSTRUCTED | 28 |
 | LOST | 20 |
 | NEEDS VERIFICATION | 0 |
 | VERIFIED COMPLETE | 0 |
@@ -83,21 +83,21 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | DEF-015 | W1 Checkout | Wallet confirm bounded at 25 s for tickets AND service bookings; timeout/transport failure = unconfirmed, not failed | RECOVERED | TESTED — NOT VERIFIED | 87ad809 (tickets) + 77e6622 (service bookings); userWallet.walletConfirm (+3, 2 fail on 87ad809) | Coordinator | PR review + merge approval | Service-booking timeout added 2026-12-29 |
 | DEF-016 | W1 Checkout | Failure screen never claims a payment that was not confirmed (paid / not paid / could not confirm) | RECOVERED | TESTED — NOT VERIFIED | branch claude/t2-def013-015-016-wallet-payments @ 87ad809 (pushed 2026-12-29); PaymentFailedScreen.outcome 4/4 (2 fail on main), paymentOutcome 5/5 | Coordinator | PR review + merge approval | App wiring covered by classifier unit tests only |
 | DEF-006 | W1 Checkout | Text lost; tests 4/5 fail→5/5 pass recorded | RECONSTRUCTED | BLOCKED | session record (surviving) | — | — |  |
-| DEF-023 | W1 Finance | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | BLOCKED | private record | G | See owner |  |
+| DEF-023 | W1 Finance | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | TESTED — NOT VERIFIED | private record | G | See owner |  |
 | TIX-10 | W1 Ticketing | Description lost; direction approved by owner | RECONSTRUCTED | NEEDS VERIFICATION | session record (surviving) | — | — |  |
 | EVT-09 | W1 Event Mgmt | Hold (45 min proposal) — NOT approved; migration 0256 reserved | RECONSTRUCTED | OWNER APPROVAL REQUIRED | session record (surviving) | B | Hold duration | 0256 LOST |
-| DEF-014 | W1 Auth/Legal | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | BLOCKED | private record | A | See owner |  |
-| DEF-022 | W1 Auth/Legal | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | BLOCKED | private record | A | See owner |  |
+| DEF-014 | W1 Auth/Legal | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | TESTED — NOT VERIFIED | private record | A | See owner |  |
+| DEF-022 | W1 Auth/Legal | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | TESTED — NOT VERIFIED | private record | A | See owner |  |
 | AUTH-06 | W1 Auth/Legal | ID confirmed; owner decisions O1–O10 pending; text lost | RECONSTRUCTED | OWNER APPROVAL REQUIRED | owner directive (user message); session record (surviving) | — | O1–O10 |  |
 | AUTH-07 | W1 Auth/Legal | Login delay (agent D) | RECONSTRUCTED | BLOCKED | session record (surviving) | D | — | Code LOST |
-| AUTH-08 | W1 Auth/Legal | Login backoff: 3 free, 30/60/120/240 s cap 5 min, decaying; network errors ignored; success resets. Client + server migration 0260 rebuilt (local only) | RECOVERED | TESTED — NOT VERIFIED | branches claude/t2-auth08-login-backoff @ 238f3e4 and claude/t2-auth08-server-throttle @ a553939; 0260 DB suite 50/50 on PG16.16 and PG17.12, 6 mutations caught (FOR UPDATE alone shown to be an equivalent mutant); AuthScreen.serverBackoff 5 (3 fail on 238f3e4, incl. storage cleared) | Coordinator | 0260 production review/approval; enabling the Auth hook is a separate config change and needs a plan that offers it; PR review | Layer A is enforced by the app; Layer B (hook) is the only layer a direct Auth client cannot skip |
+| AUTH-08 | W1 Auth/Legal | Login backoff: 3 free, 30/60/120/240 s cap 5 min, decaying; network errors ignored; success resets. Client + server migration 0260 rebuilt (local only) | RECOVERED | TESTED — NOT VERIFIED | branches claude/t2-auth08-login-backoff @ 238f3e4 and claude/t2-auth08-server-throttle @ a553939; 0260 DB suite 50/50 on PG16.16 and PG17.12, 6 mutations caught (FOR UPDATE alone shown to be an equivalent mutant); AuthScreen.serverBackoff 5 (3 fail on 238f3e4, incl. storage cleared) | Coordinator | 0260 production review/approval; enabling the Auth hook is a separate config change and needs a plan that offers it; PR review | Server-side enforcement depends on the Supabase plan; plan finding and residual risk are in the owner's private record |
 | AUTH-09 | W1 Auth/Legal | ID confirmed by owner directive; description lost | LOST | NEEDS VERIFICATION | owner directive (user message) | — | — |  |
-| TRUST-01 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | NEEDS VERIFICATION | private record | K | See owner |  |
+| TRUST-01 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | BLOCKED | private record | K | See owner |  |
 | TRUST-02 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | BLOCKED | private record | K | See owner |  |
 | TRUST-03 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | LOST | NEEDS VERIFICATION | private record | — | See owner |  |
 | TRUST-04 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | LOST | NEEDS VERIFICATION | private record | — | See owner |  |
 | TRUST-05 | W1 Trust | Security / financial-integrity item. Details are held in the owner's private record and are not published. | LOST | NEEDS VERIFICATION | private record | — | See owner |  |
-| DEF-007 | W2 Notifications/Realtime | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | BLOCKED | private record | H | See owner |  |
+| DEF-007 | W2 Notifications/Realtime | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECOVERED | TESTED — NOT VERIFIED | private record | H | See owner |  |
 | DEF-008 | W2 Notifications | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | BLOCKED | private record | F | See owner |  |
 | REL-01 | Release | ID confirmed by owner directive; description lost | LOST | NEEDS VERIFICATION | owner directive (user message) | — | — |  |
 | REL-02 | Release | ID confirmed by owner directive; description lost | LOST | NEEDS VERIFICATION | owner directive (user message) | — | — |  |
@@ -142,6 +142,7 @@ Identified tasks: **68**. Original tracker: 154 tasks (later reported as 179). N
 | `claude/t2-auth08-server-throttle` | `a553939` | AUTH-08 server (0260, local) | pushed, not merged |
 | `claude/t2-a11y-screens` | `4524cfd` | A11Y-013/020/022/024/025, sign-in | pushed, not merged |
 | `claude/t2-a11y-dialogs-screens` | `6bb9625` | A11Y-010 (9 screen-local dialogs) | pushed, not merged |
+| `claude/t2-def014-deletion-guard` | `18bd12a` | DEF-014 (0261, local) | pushed, not merged |
 
 ## Working rules
 
