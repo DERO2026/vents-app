@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { getDoorDeviceId } from './doorDevice';
 
 // ─── Door Manager real-time data layer ───────────────────────────────────────
 // Backs the Organizer Door Manager dashboard. Subscribes to the per-event
@@ -89,20 +90,8 @@ const PAGE_SIZE = 40;
 const SCAN_LOG_PAGE_SIZE = 40;
 const EMPTY_STATS: DoorStats = { total: 0, checked_in: 0, remaining: 0, attendance_pct: 0, duplicate_attempts: 0, invalid_attempts: 0 };
 
-// A stable, per-install device id so the ledger can attribute check-ins to a
-// physical scanning device (multi-gate audit). Not PII; purely local.
-function getDeviceId(): string {
-  try {
-    let id = localStorage.getItem('vents_door_device_id');
-    if (!id) {
-      id = 'dev-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-      localStorage.setItem('vents_door_device_id', id);
-    }
-    return id;
-  } catch {
-    return 'dev-unknown';
-  }
-}
+// The device id now lives in doorDevice.ts (shared with the scanner).
+const getDeviceId = getDoorDeviceId;
 
 export function useDoorManager(eventId: string | undefined, actorId: string | undefined) {
   const [stats, setStats] = useState<DoorStats>(EMPTY_STATS);

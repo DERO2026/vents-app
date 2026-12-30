@@ -21,6 +21,77 @@ export interface ScanOutcome {
   checkinTime?: string;   // localized time string, ready to display
   errorMsg?: string;
   originalScannerId?: string;
+  // Extra line under the result (e.g. "the earlier scan went through").
+  note?: string;
+  // door_stats from the server's own response, when it sent them: the
+  // authoritative count for the counter (QR-04).
+  stats?: { total: number; checkedIn: number };
+}
+
+export interface ValidateOptions {
+  // QR-01: the event this door is checking in. A ticket for any other event
+  // is refused here, BEFORE the server is asked: the server checks only that
+  // the scanner is the ticket's organizer (or an admin), so an organizer with
+  // two events on the same night would otherwise check in, and use up, the
+  // other event's ticket while the screen showed this event's name.
+  expectedEventId?: string;
+  // QR-05: per-install scanning device, recorded with every check-in and
+  // scan-log row (the Door Manager already sends it; the scanner did not).
+  deviceId?: string;
+}
+
+// QR-01: read the event id out of a signed pass WITHOUT trusting it. This is
+// only ever used to REFUSE (a forged payload can at most make us refuse a
+// ticket); admission is still decided by the server, which verifies the
+// signature. Returns null when the pass can't be read, and the caller then
+// leaves the decision to the server.
+export function tokenEventId(token: string): string | null {
+  const seg = token.split('.')[0] || '';
+  if (!seg || !/^[A-Za-z0-9_-]+$/.test(seg)) return null;
+  try {
+    const b64 = seg.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (seg.length % 4)) % 4);
+    const json = decodeURIComponent(Array.from(atob(b64), (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    const id = JSON.parse(json)?.eventId;
+    return typeof id === 'string' && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+const WRONG_EVENT: ScanOutcome = {
+  status: 'denied',
+  headline: 'WRONG EVENT',
+  errorMsg: 'This ticket is for a different event. Do not admit. It has not been checked in.',
+};
+
+// QR-02: a check-in whose answer never arrived (timeout / network drop) may
+// still have been committed. Remember such tickets on this device for a
+// while, so that when the same ticket is scanned again and the server says
+// "already scanned" by this same account, inside that window, we show the
+// truth (the earlier scan went through) instead of turning the guest away
+// as a duplicate.
+const UNCERTAIN_TTL_MS = 15 * 60 * 1000;
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
+const uncertain = new Map<string, number>();
+function markUncertain(key: string, startedAt: number) {
+  const now = Date.now();
+  for (const [k, at] of uncertain) if (now - at > UNCERTAIN_TTL_MS) uncertain.delete(k);
+  if (!uncertain.has(key)) uncertain.set(key, startedAt);
+  while (uncertain.size > 200) uncertain.delete(uncertain.keys().next().value as string);
+}
+function ownEarlierCheckIn(key: string, result: any, actorId: string): boolean {
+  const since = uncertain.get(key);
+  if (since === undefined || Date.now() - since > UNCERTAIN_TTL_MS) return false;
+  if (!result?.scanner_id || result.scanner_id !== actorId || !result.checked_in_at) return false;
+  const at = Date.parse(result.checked_in_at);
+  return Number.isFinite(at) && at >= since - CLOCK_SKEW_MS;
+}
+export function __resetUncertainForTests() { uncertain.clear(); }
+
+function statsOf(result: any): ScanOutcome['stats'] {
+  const s = result?.stats;
+  if (!s || typeof s.total !== 'number' || typeof s.checked_in !== 'number') return undefined;
+  return { total: s.total, checkedIn: s.checked_in };
 }
 
 // Reject the verify promise if the backend hangs, so a slow/dead network can
@@ -56,11 +127,12 @@ function isTransientFailure(err: any): boolean {
 // up cleanly returns "already_scanned" on retry, never a double check-in).
 const RETRY_BACKOFF_MS = 400;
 
-async function withOneRetry<T>(call: () => PromiseLike<T>): Promise<T> {
+async function withOneRetry<T>(call: () => PromiseLike<T>, onTransient?: () => void): Promise<T> {
   try {
     return await withTimeout(call(), VERIFY_TIMEOUT_MS);
   } catch (err: any) {
     if (!isTransientFailure(err)) throw err;
+    onTransient?.();
     await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS));
     return await withTimeout(call(), VERIFY_TIMEOUT_MS);
   }
@@ -114,29 +186,55 @@ export async function validateTicket(
   rawTicketId: string,
   actorId: string,
   eventName?: string,
+  opts: ValidateOptions = {},
 ): Promise<ScanOutcome> {
   const ticketId = rawTicketId.trim();
+  if (opts.expectedEventId) {
+    const passEvent = tokenEventId(ticketId);
+    if (passEvent && passEvent !== opts.expectedEventId) return WRONG_EVENT;
+  }
+  const key = 'qr:' + ticketId;
+  const startedAt = Date.now();
   try {
     const { data, error } = (await withOneRetry(() =>
       supabase.rpc('verify_entry_pass' as any, {
         p_ticket_id: ticketId,
         p_actor_id: actorId,
+        ...(opts.deviceId ? { p_device_id: opts.deviceId } : {}),
       }),
+      () => markUncertain(key, startedAt),
     )) as any;
 
     if (error) throw error;
     const result = data as any;
 
     if (result?.ok) {
+      uncertain.delete(key);
       return {
         status: 'valid',
         headline: 'CHECKED IN',
         holderName: result.holder_name || 'Verified Attendee',
         ticketType: result.ticket_type || undefined,
-        eventName: result.event_name || eventName,
+        // the server sends event_title (event_name was never sent)
+        eventName: result.event_title || result.event_name || eventName,
         checkinTime: fmtTime(result.checked_in_at),
+        stats: statsOf(result),
       };
     }
+
+    if (result?.reason === 'already_scanned' && ownEarlierCheckIn(key, result, actorId)) {
+      uncertain.delete(key);
+      const t = fmtTime(result.checked_in_at);
+      return {
+        status: 'valid',
+        headline: 'CHECK-IN CONFIRMED',
+        eventName,
+        checkinTime: t,
+        note: `The earlier scan${t ? ` at ${t}` : ''} went through when the connection dropped. Same guest: admit.`,
+        stats: statsOf(result),
+      };
+    }
+    uncertain.delete(key);
 
     if (result?.reason === 'already_scanned') {
       const t = fmtTime(result.checked_in_at);
@@ -149,13 +247,15 @@ export async function validateTicket(
         errorMsg: t ? `First scanned at ${t}` : 'This ticket was already scanned.',
         checkinTime: t,
         originalScannerId: result.scanner_id || undefined,
+        stats: statsOf(result),
       };
     }
 
     const info = deniedInfo(result);
-    return { status: 'denied', headline: info.headline, errorMsg: info.detail };
+    return { status: 'denied', headline: info.headline, errorMsg: info.detail, stats: statsOf(result) };
   } catch (err: any) {
     const raw = String(err?.message || '');
+    if (isTransientFailure(err)) markUncertain(key, startedAt);
     if (/verify_timeout/.test(raw)) {
       return { status: 'offline', headline: 'CONNECTION SLOW', errorMsg: 'Network is slow — try again.' };
     }
@@ -192,20 +292,46 @@ export async function validateManualCode(
   code: string,
   actorId: string,
   eventName?: string,
+  opts: ValidateOptions = {},
 ): Promise<ScanOutcome> {
   const ticketId = parseTicketDisplayCode(code);
   if (!ticketId) {
     return { status: 'denied', headline: 'INVALID CODE', errorMsg: "That code doesn't look right. Double-check it and try again." };
   }
+  if (opts.expectedEventId) {
+    // QR-01: a typed code carries no event, so look the ticket up first (the
+    // organizer can read their own events' tickets). A different event is
+    // refused before anything is checked in; if the lookup fails we do not
+    // guess, because manual_check_in would admit it for any of the
+    // organizer's events.
+    try {
+      const { data: row, error: readError } = (await withTimeout(
+        supabase.from('tickets').select('event_id').eq('id', ticketId).maybeSingle(),
+        VERIFY_TIMEOUT_MS,
+      )) as any;
+      if (readError) throw readError;
+      if (row && row.event_id !== opts.expectedEventId) return WRONG_EVENT;
+    } catch {
+      return { status: 'offline', headline: 'COULD NOT CHECK', errorMsg: "Couldn't confirm which event this ticket is for. Nothing was checked in. Try again." };
+    }
+  }
+  const key = 'manual:' + ticketId;
+  const startedAt = Date.now();
   try {
     const { data, error } = (await withOneRetry(() =>
-      supabase.rpc('manual_check_in' as any, { p_ticket_id: ticketId, p_actor_id: actorId }),
+      supabase.rpc('manual_check_in' as any, {
+        p_ticket_id: ticketId,
+        p_actor_id: actorId,
+        ...(opts.deviceId ? { p_device_id: opts.deviceId } : {}),
+      }),
+      () => markUncertain(key, startedAt),
     )) as any;
 
     if (error) throw error;
     const result = data as any;
 
     if (result?.ok) {
+      uncertain.delete(key);
       return {
         status: 'valid',
         headline: 'CHECKED IN',
@@ -213,8 +339,23 @@ export async function validateManualCode(
         ticketType: result.ticket_type || undefined,
         eventName: result.event_title || eventName,
         checkinTime: fmtTime(result.checked_in_at),
+        stats: statsOf(result),
       };
     }
+
+    if (result?.reason === 'already_scanned' && ownEarlierCheckIn(key, result, actorId)) {
+      uncertain.delete(key);
+      const t = fmtTime(result.checked_in_at);
+      return {
+        status: 'valid',
+        headline: 'CHECK-IN CONFIRMED',
+        eventName,
+        checkinTime: t,
+        note: `The earlier check-in${t ? ` at ${t}` : ''} went through when the connection dropped. Same guest: admit.`,
+        stats: statsOf(result),
+      };
+    }
+    uncertain.delete(key);
 
     if (result?.reason === 'already_scanned') {
       const t = fmtTime(result.checked_in_at);
@@ -223,13 +364,15 @@ export async function validateManualCode(
         headline: 'ALREADY CHECKED IN',
         errorMsg: t ? `First scanned at ${t}` : 'This ticket was already scanned.',
         checkinTime: t,
+        stats: statsOf(result),
       };
     }
 
     const info = deniedInfo(result);
-    return { status: 'denied', headline: info.headline, errorMsg: info.detail };
+    return { status: 'denied', headline: info.headline, errorMsg: info.detail, stats: statsOf(result) };
   } catch (err: any) {
     const raw = String(err?.message || '');
+    if (isTransientFailure(err)) markUncertain(key, startedAt);
     if (/verify_timeout/.test(raw)) {
       return { status: 'offline', headline: 'CONNECTION SLOW', errorMsg: 'Network is slow — try again.' };
     }

@@ -29,6 +29,9 @@ export function ScanResultCard({ outcome }: { outcome: ScanOutcome }) {
   return (
     <div
       key={outcome.headline + (outcome.checkinTime || '') + (outcome.errorMsg || '')}
+      data-testid={`scan-result-${outcome.status}`}
+      role={outcome.status === 'valid' ? 'status' : 'alert'}
+      aria-live={outcome.status === 'valid' ? 'polite' : 'assertive'}
       style={{
         position: 'absolute', inset: 0, zIndex: 20,
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
@@ -69,6 +72,9 @@ export function ScanResultCard({ outcome }: { outcome: ScanOutcome }) {
           )}
           {outcome.checkinTime && (
             <p style={{ color: '#8B8FA8', fontSize: '12.5px', margin: '4px 0 0' }}>Checked in at {outcome.checkinTime}</p>
+          )}
+          {outcome.note && (
+            <p data-testid="scan-result-note" style={{ color: '#C4C9E0', fontSize: '13px', lineHeight: 1.5, margin: '8px 0 0', maxWidth: '300px' }}>{outcome.note}</p>
           )}
           <p style={{ color: t.color, fontSize: '13px', fontWeight: 700, margin: '16px 0 0' }}>Checked In Successfully</p>
         </>

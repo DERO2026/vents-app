@@ -58,6 +58,8 @@ export function useCamera(active: boolean): CameraController {
   const [torchOn, setTorchOn] = useState(false);
   const [canSwitchCamera, setCanSwitchCamera] = useState(false);
   const [nonce, setNonce] = useState(0); // bump to force a clean restart
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const stopStream = useCallback(() => {
     try {
@@ -117,6 +119,14 @@ export function useCamera(active: boolean): CameraController {
         streamRef.current = stream;
         const track = stream.getVideoTracks()[0] || null;
         trackRef.current = track;
+        // QR-06: a track that ends while we are visible (camera taken by
+        // another app, device unplugged) restarts instead of freezing; one
+        // that ends in the background is handled on return (above).
+        track?.addEventListener?.('ended', () => {
+          if (cancelled || !mountedRef.current || trackRef.current !== track || document.hidden) return;
+          stopStream();
+          setNonce((n) => n + 1);
+        });
 
         // Torch capability probe (best-effort; unsupported on many iOS devices).
         let torchOk = false;
@@ -171,6 +181,13 @@ export function useCamera(active: boolean): CameraController {
       if (!v) return;
       if (document.hidden) {
         try { v.pause(); } catch { /* ignore */ }
+      } else if (activeRef.current && trackRef.current?.readyState === 'ended') {
+        // QR-06: the OS can stop the camera while the app is in the
+        // background (iOS does). Playing the dead stream showed a frozen
+        // preview that still said "ready", so nothing scanned until the
+        // scanner was reopened. Start a fresh stream instead.
+        stopStream();
+        setNonce((n) => n + 1);
       } else {
         v.play().catch(() => {});
       }

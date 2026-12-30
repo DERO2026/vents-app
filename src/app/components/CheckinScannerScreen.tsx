@@ -20,6 +20,7 @@ import { ScannerFrame } from './scanner/ScannerFrame';
 import { ScanResultCard } from './scanner/ScanResultCard';
 import { validateTicket, validateManualCode, type ScanOutcome } from './scanner/ticketValidation';
 import { analytics } from '../../lib/analyticsEvents';
+import { getDoorDeviceId } from '../../lib/doorDevice';
 
 const ROOT_UID = 'c9eb5eb6-d4d3-4ecb-9cda-b6e8b9bf2832';
 
@@ -63,12 +64,21 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
     currentUser?.role === 'sub-admin' ||
     currentUser?.id === ROOT_UID;
 
-  const active = isOrganizer && !scanningDisabled && !!selectedEvent?.id;
+  // QR-07: an organizer may only scan for their own event (staff may scan
+  // any). The server refuses every ticket otherwise, which used to show
+  // "WRONG EVENT" for each guest; say so once, up front. When the event's
+  // organizer isn't known here, the server still decides.
+  const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'sub-admin' || currentUser?.id === ROOT_UID;
+  const notOwnEvent = !isStaff && !!selectedEvent?.organizer_id && !!currentUser?.id && selectedEvent.organizer_id !== currentUser.id;
+
+  const active = isOrganizer && !notOwnEvent && !scanningDisabled && !!selectedEvent?.id;
 
   const cam = useCamera(active);
 
   const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
   const [stats, setStats] = useState({ checkedIn: 0, total: 0 });
+  // QR-04: a failed count read is unknown, not "0 / 0".
+  const [statsUnknown, setStatsUnknown] = useState(false);
   const [simInput, setSimInput] = useState('');
   const isDev = import.meta.env.DEV;
 
@@ -106,15 +116,34 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
     if (!force && now - lastStatsAtRef.current < STATS_RECONCILE_MS) return;
     lastStatsAtRef.current = now;
     try {
-      const { count: checked } = await supabase.from('checkins').select('id', { count: 'exact', head: true }).eq('event_id', id);
-      const { count: total } = await supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('event_id', id).eq('status', 'active');
-      if (mountedRef.current) setStats({ checkedIn: checked || 0, total: total || 0 });
-    } catch { /* ignore */ }
+      const { count: checked, error: e1 } = await supabase.from('checkins').select('id', { count: 'exact', head: true }).eq('event_id', id);
+      const { count: total, error: e2 } = await supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('event_id', id).eq('status', 'active');
+      if (!mountedRef.current) return;
+      if (e1 || e2 || typeof checked !== 'number' || typeof total !== 'number') { setStatsUnknown(true); return; }
+      setStats({ checkedIn: checked, total });
+      setStatsUnknown(false);
+    } catch {
+      if (mountedRef.current) setStatsUnknown(true);
+    }
   }, [selectedEvent?.id]);
 
   useEffect(() => { if (active) loadStats(true); }, [active, loadStats]);
 
   // ── Scan → verify → result → resume ─────────────────────────────────────────
+  // QR-04: the server's own door_stats, sent with every answer, are the
+  // count; a local +1 is only a fallback for an older answer without them.
+  const applyStats = useCallback((result: ScanOutcome) => {
+    if (result.stats) {
+      setStats(result.stats);
+      setStatsUnknown(false);
+      return;
+    }
+    if (result.status === 'valid') {
+      setStats((s) => ({ checkedIn: s.checkedIn + 1, total: Math.max(s.total, s.checkedIn + 1) }));
+      loadStats(false);
+    }
+  }, [loadStats]);
+
   const handleDecode = useCallback((raw: string) => {
     if (processingRef.current) return;
     const value = raw.trim();
@@ -126,13 +155,10 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
     lastScanRef.current = { value, at: now };
     triggerHaptic('detect');
 
-    validateTicket(value, currentUser.id, selectedEvent?.title).then((result) => {
+    validateTicket(value, currentUser.id, selectedEvent?.title, { expectedEventId: selectedEvent?.id, deviceId: getDoorDeviceId() }).then((result) => {
       if (!mountedRef.current) return;
       triggerHaptic(result.status === 'valid' ? 'success' : 'error');
-      if (result.status === 'valid') {
-        setStats((s) => ({ checkedIn: s.checkedIn + 1, total: Math.max(s.total, s.checkedIn + 1) }));
-        loadStats(false);
-      }
+      applyStats(result);
       analytics.ticketScanned(result.status, selectedEvent?.id ?? undefined);
       setOutcome(result);
       later(() => {
@@ -140,19 +166,16 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
         processingRef.current = false;
       }, RESUME_MS[result.status]);
     });
-  }, [currentUser?.id, selectedEvent?.title, later, loadStats]);
+  }, [currentUser?.id, selectedEvent?.id, selectedEvent?.title, later, applyStats]);
 
   const handleManualSubmit = useCallback(() => {
     const code = manualCode.trim();
     if (!code || manualBusy) return;
     setManualBusy(true);
-    validateManualCode(code, currentUser.id, selectedEvent?.title).then((result) => {
+    validateManualCode(code, currentUser.id, selectedEvent?.title, { expectedEventId: selectedEvent?.id, deviceId: getDoorDeviceId() }).then((result) => {
       if (!mountedRef.current) return;
       triggerHaptic(result.status === 'valid' ? 'success' : 'error');
-      if (result.status === 'valid') {
-        setStats((s) => ({ checkedIn: s.checkedIn + 1, total: Math.max(s.total, s.checkedIn + 1) }));
-        loadStats(false);
-      }
+      applyStats(result);
       analytics.ticketScanned(result.status, selectedEvent?.id ?? undefined);
       setManualBusy(false);
       setManualOpen(false);
@@ -168,7 +191,7 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
         processingRef.current = false;
       }, RESUME_MS[result.status] ?? 1600);
     });
-  }, [manualCode, manualBusy, currentUser?.id, selectedEvent?.title, later, loadStats]);
+  }, [manualCode, manualBusy, currentUser?.id, selectedEvent?.id, selectedEvent?.title, later, applyStats]);
 
   // Decode loop is paused whenever a result is showing / being processed /
   // the manual-entry sheet is open (a QR still in frame must not fire
@@ -182,6 +205,9 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
   // ── Guards ──────────────────────────────────────────────────────────────────
   if (!isOrganizer) {
     return <GuardScreen onBack={onBack} icon={<Shield size={48} color="#EF4444" />} title="Organizers Only" body="The check-in scanner is only accessible to event organizers." />;
+  }
+  if (notOwnEvent) {
+    return <GuardScreen onBack={onBack} icon={<Shield size={48} color="#EF4444" />} title="Not Your Event" body="Only this event's organizer (or VENTS staff) can check in its tickets." />;
   }
   if (scanningDisabled) {
     return <GuardScreen onBack={onBack} icon={<ScanLine size={48} color="#8B8FA8" />} title="Scanning Temporarily Paused" body="Ticket scanning is temporarily disabled platform-wide. Please try again shortly." />;
@@ -284,7 +310,7 @@ export function CheckinScannerScreen({ onBack, currentUser, selectedEvent, scann
         <div style={{ width: '100%', maxWidth: '340px', background: 'rgba(9,5,20,0.72)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '14px', padding: '10px 14px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
             <span style={{ color: '#8B8FA8', fontSize: '12px' }}>Checked in</span>
-            <span style={{ color: '#F0F0FF', fontSize: '13px', fontWeight: 700 }}>{stats.checkedIn} / {stats.total}<span style={{ color: '#A78BFA', marginLeft: '6px' }}>{pct}%</span></span>
+            <span style={{ color: '#F0F0FF', fontSize: '13px', fontWeight: 700 }}>{statsUnknown ? <span data-testid="scanner-stats-unknown">— / —</span> : <>{stats.checkedIn} / {stats.total}<span style={{ color: '#A78BFA', marginLeft: '6px' }}>{pct}%</span></>}</span>
           </div>
           <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '100px', height: '5px', overflow: 'hidden' }}>
             <div style={{ background: '#8E5CF7', borderRadius: '100px', height: '100%', width: `${pct}%`, transition: 'width 0.4s ease' }} />
