@@ -4150,6 +4150,7 @@ export default function App() {
               onOpenCreatorStudio={() => void openCreatorStudio()}
               onOpenProviderBookings={openProviderBookings}
               openOrganizerApplicationSignal={organizerApplicationSignal}
+              onBecameOrganizer={() => setCurrentUser(prev => prev ? { ...prev, isOrganizer: true } : prev)}
             />
           )}
           {screen === 'representative-dashboard' && (

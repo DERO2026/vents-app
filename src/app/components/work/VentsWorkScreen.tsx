@@ -22,7 +22,7 @@ interface Confirmation { id: string; status: string; representative_name: string
 // VENTS Work hub (approved mockup B): earnings first, then roles, then
 // opportunities. Every role row opens that role's existing flow in
 // whatever state the person is in; nothing here grants a capability.
-export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreatorStudio, onOpenProviderBookings, openOrganizerApplicationSignal = 0 }: {
+export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreatorStudio, onOpenProviderBookings, openOrganizerApplicationSignal = 0, onBecameOrganizer }: {
   currentUser: (WorkUser & { full_name?: string | null; email?: string }) | null;
   onBack: () => void;
   onNavigate: (screen: string) => void;
@@ -32,6 +32,11 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
   // Bumped by App when a non-organizer selects Creator Studio: open the
   // one-step "Become an Organizer" sheet straight away (D1a: no review).
   openOrganizerApplicationSignal?: number;
+  // WORK-05: called once set_signup_role('organizer') succeeds, so the app's
+  // own user record (and this hub's Organizer row, shortcuts and Creator
+  // Studio routing) reflect it. Before, the row kept saying "Become an
+  // Organizer" until the app was restarted.
+  onBecameOrganizer?: () => void;
 }) {
   const status = useWorkStatus(currentUser);
   const [withdrawableKobo, setWithdrawableKobo] = useState<number | null>(null);
@@ -228,7 +233,7 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
           adminNote={status.organizerAdminNote}
           submittedReason={status.organizerReason}
           onClose={() => setShowOrgSheet(false)}
-          onSubmitted={() => status.refresh()}
+          onSubmitted={() => { status.refresh(); onBecameOrganizer?.(); }}
           onOpenCreatorStudio={() => { setShowOrgSheet(false); onOpenCreatorStudio(); }}
         />
       )}

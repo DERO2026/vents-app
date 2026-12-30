@@ -150,3 +150,25 @@ describe('VENTS Earn: failed reads', () => {
     expect(byTestId('earn-tile-pending')!.textContent).toContain('None requested');
   });
 });
+
+describe('Become an Organizer (WORK-05)', () => {
+  it('tells the app once organizer tools are on, so the account (and the hub row) update without a restart', async () => {
+    rpcs.set_signup_role = { data: null, error: null };
+    const onBecameOrganizer = vi.fn();
+    await render(<VentsWorkScreen currentUser={user} onBack={() => {}} onNavigate={() => {}} onOpenCreatorStudio={() => {}}
+      openOrganizerApplicationSignal={1} onBecameOrganizer={onBecameOrganizer} />);
+    await click(byTestId('org-sheet-become-organizer')!);
+    expect(rpcMock).toHaveBeenCalledWith('set_signup_role', { p_role: 'organizer' });
+    expect(onBecameOrganizer).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused request does not report success', async () => {
+    rpcs.set_signup_role = { data: null, error: { message: 'Staff accounts cannot turn on organizer tools here.' } };
+    const onBecameOrganizer = vi.fn();
+    await render(<VentsWorkScreen currentUser={user} onBack={() => {}} onNavigate={() => {}} onOpenCreatorStudio={() => {}}
+      openOrganizerApplicationSignal={1} onBecameOrganizer={onBecameOrganizer} />);
+    await click(byTestId('org-sheet-become-organizer')!);
+    expect(onBecameOrganizer).not.toHaveBeenCalled();
+    expect(container.ownerDocument.body.textContent).toContain('Staff accounts cannot turn on organizer tools here.');
+  });
+});
