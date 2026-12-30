@@ -12,28 +12,28 @@ Recovery labels: RECOVERED (ID and description confirmed) · RECONSTRUCTED (rebu
 
 ## Dashboard
 
-Identified tasks: **93**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **61–86**, restored only from owner copies.
+Identified tasks: **108**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **46–71**, restored only from owner copies.
 
 | Status | Count |
 |---|---|
-| NOT STARTED | 2 |
+| NOT STARTED | 4 |
 | IN PROGRESS | 0 |
 | IMPLEMENTED — NOT TESTED | 0 |
-| TESTED — NOT VERIFIED | 30 |
-| OWNER APPROVAL REQUIRED | 23 |
-| BLOCKED | 16 |
+| TESTED — NOT VERIFIED | 39 |
+| OWNER APPROVAL REQUIRED | 24 |
+| BLOCKED | 18 |
 | VERIFIED COMPLETE | 0 |
-| NEEDS VERIFICATION | 22 |
-| **Total** | **93** |
+| NEEDS VERIFICATION | 23 |
+| **Total** | **108** |
 
 | Recovery label | Count |
 |---|---|
-| RECOVERED | 25 |
-| RECONSTRUCTED | 48 |
+| RECOVERED | 29 |
+| RECONSTRUCTED | 59 |
 | LOST | 20 |
 | NEEDS VERIFICATION | 0 |
 | VERIFIED COMPLETE | 0 |
-| **Total** | **93** |
+| **Total** | **108** |
 
 ## Release scope (all workstreams preserved)
 
@@ -143,6 +143,21 @@ Identified tasks: **93**. Original tracker: 154 tasks (later reported as 179). N
 | WORK-03 | W2 VENTS Work | Reward notifications (rewardClaimId) route: organizer to VENTS Work, representative to dashboard Rewards tab | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; 3 tests fail on main | Coordinator | Device test with 0201 applied | Stacked on notifications branch |
 | WORK-04 | W2 VENTS Work | Failed read of referrals awaiting the organizer's reply is reported with a retry | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; fails on main | Coordinator | PR review |  |
 | WORK-05 | W2 VENTS Work | 'Become an Organizer' from VENTS Work updates the account immediately (row, shortcuts, Creator Studio) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ f7d4c67; fails on main | Coordinator | PR review |  |
+| QR-SCOPE | W2 QR scanning | Original 1.4.0 QR task IDs lost; scope recovered from LAUNCH_READINESS QR-1, LAUNCH_CHECKLIST §10, repair-tracker OEL-09 / L11 (CF-14), MASTER_AUDIT F10, design checklist Batch 4, plus the owner's 12-point check-in brief (2026-12-30) | RECONSTRUCTED | NEEDS VERIFICATION | sources listed; no requirement invented | Coordinator | Owner confirms recovered scope |  |
+| QR-1 | W2 QR scanning | QR tickets and check-in: token, scanner, door manager, double-scan; acceptance 'scans once, second refused, offline behaviour defined' | RECOVERED | TESTED — NOT VERIFIED | double-scan: local 4-way concurrent scan admits once (0273 suite); offline behaviour defined in docs/qr-checkin.md | Coordinator | Real-device test (LAUNCH_CHECKLIST §10) |  |
+| QR-DEV | W2 QR scanning | On-device: camera permission prompt, scanner works (iOS + Android) | RECOVERED | NOT STARTED | no device available in this environment | Owner / QA | Physical iOS and Android test |  |
+| OEL-09 | W2 QR scanning | No delegated door-staff role (staff share the organizer's account) | RECOVERED | BLOCKED | recorded as intentionally unavailable | Owner | Product decision |  |
+| L11 | W2 QR scanning | Public QR images never cleaned up (CF-14); private QR hosting (B3b) | RECOVERED | NOT STARTED | not touched in this batch | Coordinator | Storage policy work (B3b) |  |
+| QR-01 | W2 QR scanning | Ticket for another of the organizer's events checked in (and used up) at the wrong door; now refused before the server is asked (QR) / after a ticket lookup (typed code) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a; tests fail on main; 3 deliberate breakages caught | Coordinator | PR review; device test |  |
+| QR-02 | W2 QR scanning | Check-in committed but answer lost (timeout) showed 'ALREADY CHECKED IN' on retry; now 'CHECK-IN CONFIRMED' for this device's own unanswered attempt | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a; known limit (shared account, same minute) in docs/qr-checkin.md | Coordinator | Owner accepts the limit; device test on poor network |  |
+| QR-03 | W2 QR scanning | Result showed the screen's event title (server sends event_title); duplicates now show ticket type | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a / b792bd5 | Coordinator | PR review |  |
+| QR-04 | W2 QR scanning | Scanner counter: server door_stats used; failed count read shows '— / —' not '0 / 0' | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a | Coordinator | PR review |  |
+| QR-05 | W2 QR scanning | Camera scanner records the device id on check-ins and scan log (audit trail) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a | Coordinator | PR review |  |
+| QR-06 | W2 QR scanning | Camera stopped by the OS froze the scanner; dead track now restarts | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a; jsdom only | Coordinator | Device test (background/foreground on iOS) |  |
+| QR-07 | W2 QR scanning | Organizer opening the scanner for another organizer's event: told up front | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 3a1189a | Coordinator | PR review |  |
+| QR-08 | W2 QR scanning | Door Manager: failed stats / guest list / scan history shown as 0 or empty; now reported with retry | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p47-qr-checkin @ 91179e3; 8 tests fail on main | Coordinator | PR review |  |
+| QR-09 | W2 QR scanning | Server-side door-event binding + logged wrong-event refusals (migration 0273, separate approval) | RECONSTRUCTED | OWNER APPROVAL REQUIRED | claude/t2-p47-qr-checkin @ b792bd5; local suite 61/61 PG16+17; 6/6 mutants | Coordinator | 0273 review, preflight, approval |  |
+| QR-TIER | W2 QR scanning | Flag ticket-category (tier) mismatches at the door | RECONSTRUCTED | BLOCKED | no definition of which tier a door admits; ticket type is displayed | Owner | Define per-door tier rule |  |
 | UNIDENTIFIED | — | Tasks of the original 154 / later 179 whose IDs and descriptions left no surviving trace (Wave 1 Finance/Event/Checkout, Wave 2 Notifications/VENTS Work/QR, Wave 3 UX/Performance/Native Mobile) | LOST | NEEDS VERIFICATION | none | — | — | Count = claimed total minus identified rows; see dashboard |
 
 ## Recently merged items (1.4.0 membership to be confirmed)
@@ -170,6 +185,7 @@ Identified tasks: **93**. Original tracker: 154 tasks (later reported as 179). N
 | `claude/t2-def014-deletion-guard` | `18bd12a` | DEF-014 (0261, local) | pushed, not merged |
 | `claude/t2-p45-notification-delivery` | `c75d34e` | N-01..N-10 (0268/0269/0270, local) | pushed, not merged |
 | `claude/t2-p46-vents-work` | `50cba8b` | WORK-01..WORK-05 (stacked on notifications branch) | pushed, not merged |
+| `claude/t2-p47-qr-checkin` | `b792bd5` | QR-01..QR-09 (0273 local only) | pushed, not merged |
 
 ## Working rules
 
