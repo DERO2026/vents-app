@@ -111,6 +111,13 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
   const [loadingMoreScanLog, setLoadingMoreScanLog] = useState(false);
   const [hasMoreScanLog, setHasMoreScanLog] = useState(true);
 
+  // QR-08: a failed read is reported, never shown as zero / empty. statsLoaded
+  // says whether the counts on screen ever came from the server.
+  const [statsError, setStatsError] = useState(false);
+  const [statsLoaded, setStatsLoaded] = useState(false);
+  const [listError, setListError] = useState(false);
+  const [scanLogError, setScanLogError] = useState(false);
+
   const offsetRef = useRef(0);
   const scanLogOffsetRef = useRef(0);
   const reqIdRef = useRef(0); // guards against out-of-order search/filter responses
@@ -119,11 +126,12 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
   // ── Stats + activity feed ──────────────────────────────────────────────────
   const refreshStats = useCallback(async () => {
     if (!eventId) return;
-    const [{ data: s }, { data: f }] = await Promise.all([
+    const [{ data: s, error: se }, { data: f }] = await Promise.all([
       supabase.rpc('get_door_stats' as any, { p_event_id: eventId }),
       supabase.rpc('get_recent_checkins' as any, { p_event_id: eventId, p_limit: 25 }),
     ]);
-    if (s) setStats(s as DoorStats);
+    if (s && !se) { setStats(s as DoorStats); setStatsLoaded(true); setStatsError(false); }
+    else setStatsError(true);
     if (Array.isArray(f)) setFeed(f as FeedItem[]);
   }, [eventId]);
 
@@ -170,11 +178,12 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
     }
     if (!claimed) return;
 
-    const [{ data: s }, { data: f }] = await Promise.all([
+    const [{ data: s, error: se }, { data: f }] = await Promise.all([
       supabase.rpc('get_door_stats' as any, { p_event_id: eventId }),
       supabase.rpc('get_recent_checkins' as any, { p_event_id: eventId, p_limit: 25 }),
     ]);
-    if (s) setStats(s as DoorStats);
+    if (s && !se) { setStats(s as DoorStats); setStatsLoaded(true); setStatsError(false); }
+    else setStatsError(true);
     if (Array.isArray(f)) setFeed(f as FeedItem[]);
     try { statsChannelRef.current?.postMessage({ stats: s, feed: f }); } catch {}
   }, [eventId]);
@@ -195,7 +204,10 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
     });
 
     if (myReq !== reqIdRef.current) return; // a newer search/filter superseded us
-    const rows = (!error && Array.isArray(data) ? data : []) as Attendee[];
+    const failed = !!error || !Array.isArray(data);
+    setListError(failed);
+    if (failed) { setLoadingList(false); setLoadingMore(false); if (reset) setAttendees([]); return; }
+    const rows = data as Attendee[];
     setAttendees((prev) => {
       if (reset) return rows;
       // De-dup by ticket_id when appending a page. get_event_attendees
@@ -245,7 +257,10 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
     });
 
     if (myReq !== scanLogReqIdRef.current) return;
-    const rows = (!error && Array.isArray(data) ? data : []) as ScanLogItem[];
+    const failedLog = !!error || !Array.isArray(data);
+    setScanLogError(failedLog);
+    if (failedLog) { setLoadingScanLog(false); setLoadingMoreScanLog(false); if (reset) setScanLog([]); return; }
+    const rows = data as ScanLogItem[];
     setScanLog((prev) => (reset ? rows : [...prev, ...rows]));
     setHasMoreScanLog(rows.length === SCAN_LOG_PAGE_SIZE);
     scanLogOffsetRef.current = (reset ? 0 : scanLogOffsetRef.current) + rows.length;
@@ -320,7 +335,7 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
       });
       if (error) throw error;
       const res = data as ManualCheckInResult;
-      if (res?.stats) setStats(res.stats);
+      if (res?.stats) { setStats(res.stats); setStatsLoaded(true); setStatsError(false); }
       // Optimistically reflect locally; the realtime broadcast will also refetch.
       refreshStats();
       loadList(true);
@@ -341,6 +356,8 @@ export function useDoorManager(eventId: string | undefined, actorId: string | un
     search, setSearch, filter, setFilter, gateName, setGateName,
     loadingList, loadingMore, hasMore, live,
     loadMore, refresh: refreshStats, manualCheckIn,
+    statsError, statsLoaded, listError, scanLogError,
+    retryList: () => loadList(true), retryScanLog: () => loadScanLog(true),
     scanLog, scanLogFilter, setScanLogFilter,
     loadingScanLog, loadingMoreScanLog, hasMoreScanLog, loadMoreScanLog,
   };

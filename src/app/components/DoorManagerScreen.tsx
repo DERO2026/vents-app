@@ -158,7 +158,9 @@ export function DoorManagerScreen({ event, currentUser, onBack, onOpenScanner, s
       body="Open the Door Manager from a specific event." onBack={onBack} />;
   }
 
-  const pct = dm.stats.attendance_pct;
+  // QR-08: counts that never loaded are unknown, not zero.
+  const statsUnknown = dm.statsError && !dm.statsLoaded;
+  const pct = statsUnknown ? 0 : dm.stats.attendance_pct;
 
   const doManualCheckIn = async () => {
     if (!selected || actingRef.current) return;
@@ -225,18 +227,22 @@ export function DoorManagerScreen({ event, currentUser, onBack, onOpenScanner, s
             {/* Stats */}
             <div style={{ padding: '14px 18px 4px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '8px' }}>
-                <Stat label="Checked In" value={dm.stats.checked_in} color={C.green} glow />
-                <Stat label="Remaining" value={dm.stats.remaining} color={C.text} />
-                <Stat label="Sold" value={dm.stats.total} color={C.purple} />
+                <Stat label="Checked In" value={statsUnknown ? null : dm.stats.checked_in} color={C.green} glow />
+                <Stat label="Remaining" value={statsUnknown ? null : dm.stats.remaining} color={C.text} />
+                <Stat label="Sold" value={statsUnknown ? null : dm.stats.total} color={C.purple} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', marginBottom: '10px' }}>
-                <Stat label="Duplicate Scans" value={dm.stats.duplicate_attempts} color={C.gold} small />
-                <Stat label="Invalid / Fake" value={dm.stats.invalid_attempts} color={C.red} small />
+                <Stat label="Duplicate Scans" value={statsUnknown ? null : dm.stats.duplicate_attempts} color={C.gold} small />
+                <Stat label="Invalid / Fake" value={statsUnknown ? null : dm.stats.invalid_attempts} color={C.red} small />
               </div>
+              {dm.statsError && (
+                <LoadError testId="door-stats-error" onRetry={dm.refresh}
+                  text={dm.statsLoaded ? "Couldn't refresh the counts; these may be out of date." : "Couldn't load the counts."} />
+              )}
               <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: '16px', padding: '13px 15px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '8px' }}>
                   <span style={{ color: C.sub, fontSize: '12px', fontWeight: 600 }}>Attendance</span>
-                  <span style={{ color: C.text, fontSize: '15px', fontWeight: 800 }}>{pct}%</span>
+                  <span style={{ color: C.text, fontSize: '15px', fontWeight: 800 }}>{statsUnknown ? '—' : `${pct}%`}</span>
                 </div>
                 <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '100px', height: '9px', overflow: 'hidden' }}>
                   <div style={{ height: '100%', width: `${Math.min(100, pct)}%`, borderRadius: '100px',
@@ -333,6 +339,8 @@ export function DoorManagerScreen({ event, currentUser, onBack, onOpenScanner, s
             <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
               {[0, 1, 2, 3].map((i) => <div key={i} style={{ height: 62, borderRadius: 14, background: C.card, border: `1px solid ${C.line}` }} />)}
             </div>
+          ) : dm.listError ? (
+            <LoadError testId="door-list-error" onRetry={dm.retryList} text="Couldn't load the guest list." />
           ) : dm.attendees.length === 0 ? (
             <Empty text="No attendees match this view." />
           ) : (
@@ -366,6 +374,8 @@ export function DoorManagerScreen({ event, currentUser, onBack, onOpenScanner, s
             <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
               {[0, 1, 2].map((i) => <div key={i} style={{ height: 58, borderRadius: 13, background: C.card, border: `1px solid ${C.line}` }} />)}
             </div>
+          ) : dm.scanLogError ? (
+            <LoadError testId="door-scanlog-error" onRetry={dm.retryScanLog} text="Couldn't load the scan history." />
           ) : dm.scanLog.length === 0 ? (
             <Empty text="No scans recorded yet for this filter." />
           ) : (
@@ -403,10 +413,19 @@ export function DoorManagerScreen({ event, currentUser, onBack, onOpenScanner, s
 const iconBtn: React.CSSProperties = { background: C.card, border: `1px solid ${C.line}`, borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 };
 const scanBtn: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', background: '#7B2FBE', border: 'none', borderRadius: '12px', padding: '9px 14px', cursor: 'pointer', flexShrink: 0, boxShadow: '0 4px 16px rgba(123,47,190,0.4)' };
 
-function Stat({ label, value, color, glow, small }: { label: string; value: number; color: string; glow?: boolean; small?: boolean }) {
+function LoadError({ text, onRetry, testId }: { text: string; onRetry: () => void; testId: string }) {
+  return (
+    <div data-testid={testId} role="alert" style={{ background: C.card, border: `1px solid rgba(239,68,68,0.35)`, borderRadius: '14px', padding: '14px 16px', textAlign: 'center', marginBottom: '10px' }}>
+      <p style={{ color: C.sub, fontSize: '12.5px', margin: '0 0 8px', lineHeight: 1.5 }}>{text}</p>
+      <button onClick={onRetry} style={{ background: 'transparent', border: `1px solid ${C.line}`, borderRadius: '10px', padding: '6px 14px', color: C.text, fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>Try again</button>
+    </div>
+  );
+}
+
+function Stat({ label, value, color, glow, small }: { label: string; value: number | null; color: string; glow?: boolean; small?: boolean }) {
   return (
     <div style={{ background: C.card, border: `1px solid ${glow ? 'rgba(16,185,129,0.3)' : C.line}`, borderRadius: '16px', padding: small ? '10px' : '13px 10px', textAlign: 'center', boxShadow: glow ? `0 0 22px ${C.greenGlow}` : 'none' }}>
-      <div style={{ color, fontSize: small ? '20px' : '26px', fontWeight: 800, lineHeight: 1.05, fontFamily: 'Manrope, sans-serif' }}>{value}</div>
+      <div style={{ color, fontSize: small ? '20px' : '26px', fontWeight: 800, lineHeight: 1.05, fontFamily: 'Manrope, sans-serif' }}>{value ?? '—'}</div>
       <div style={{ color: C.sub, fontSize: '10.5px', fontWeight: 600, marginTop: '3px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
     </div>
   );
