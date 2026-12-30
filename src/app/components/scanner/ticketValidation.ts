@@ -86,7 +86,25 @@ function ownEarlierCheckIn(key: string, result: any, actorId: string): boolean {
   const at = Date.parse(result.checked_in_at);
   return Number.isFinite(at) && at >= since - CLOCK_SKEW_MS;
 }
-export function __resetUncertainForTests() { uncertain.clear(); }
+export function __resetUncertainForTests() { uncertain.clear(); atEventMissing = false; }
+
+// QR-09: with migration 0273 the server is told the door's event
+// (verify_entry_pass_at_event / manual_check_in_at_event): it refuses and
+// logs another event's ticket itself. Until 0273 is applied those functions
+// don't exist (PGRST202); then, once per session, fall back to the existing
+// calls, which the client-side check above still guards.
+let atEventMissing = false;
+async function checkInCall(
+  atEvent: { fn: string; args: Record<string, unknown> } | null,
+  legacy: { fn: string; args: Record<string, unknown> },
+): Promise<any> {
+  if (atEvent && !atEventMissing) {
+    const res: any = await supabase.rpc(atEvent.fn as any, atEvent.args as any);
+    if (res?.error?.code !== 'PGRST202') return res;
+    atEventMissing = true;
+  }
+  return supabase.rpc(legacy.fn as any, legacy.args as any);
+}
 
 function statsOf(result: any): ScanOutcome['stats'] {
   const s = result?.stats;
@@ -150,6 +168,8 @@ function deniedInfo(result: any): { headline: string; detail: string } {
     case 'not_paid':
       // Migration 0220: a ticket without a confirmed payment never checks in.
       return { headline: 'NOT PAID', detail: 'This ticket has no confirmed payment. Do not admit.' };
+    case 'other_event':
+      return { headline: 'WRONG EVENT', detail: 'This ticket is for a different event. Do not admit. It has not been checked in.' };
     case 'wrong_organizer':
     case 'payload_mismatch':
       return { headline: 'WRONG EVENT', detail: msg || 'This ticket is for a different event.' };
@@ -196,12 +216,12 @@ export async function validateTicket(
   const key = 'qr:' + ticketId;
   const startedAt = Date.now();
   try {
+    const device = opts.deviceId ? { p_device_id: opts.deviceId } : {};
     const { data, error } = (await withOneRetry(() =>
-      supabase.rpc('verify_entry_pass' as any, {
-        p_ticket_id: ticketId,
-        p_actor_id: actorId,
-        ...(opts.deviceId ? { p_device_id: opts.deviceId } : {}),
-      }),
+      checkInCall(
+        opts.expectedEventId ? { fn: 'verify_entry_pass_at_event', args: { p_event_id: opts.expectedEventId, p_ticket_id: ticketId, ...device } } : null,
+        { fn: 'verify_entry_pass', args: { p_ticket_id: ticketId, p_actor_id: actorId, ...device } },
+      ),
       () => markUncertain(key, startedAt),
     )) as any;
 
@@ -318,12 +338,12 @@ export async function validateManualCode(
   const key = 'manual:' + ticketId;
   const startedAt = Date.now();
   try {
+    const device = opts.deviceId ? { p_device_id: opts.deviceId } : {};
     const { data, error } = (await withOneRetry(() =>
-      supabase.rpc('manual_check_in' as any, {
-        p_ticket_id: ticketId,
-        p_actor_id: actorId,
-        ...(opts.deviceId ? { p_device_id: opts.deviceId } : {}),
-      }),
+      checkInCall(
+        opts.expectedEventId ? { fn: 'manual_check_in_at_event', args: { p_event_id: opts.expectedEventId, p_ticket_id: ticketId, ...device } } : null,
+        { fn: 'manual_check_in', args: { p_ticket_id: ticketId, p_actor_id: actorId, ...device } },
+      ),
       () => markUncertain(key, startedAt),
     )) as any;
 
@@ -362,6 +382,8 @@ export async function validateManualCode(
       return {
         status: 'already_scanned',
         headline: 'ALREADY CHECKED IN',
+        holderName: result.holder_name || undefined,
+        ticketType: result.ticket_type || undefined,
         errorMsg: t ? `First scanned at ${t}` : 'This ticket was already scanned.',
         checkinTime: t,
         stats: statsOf(result),

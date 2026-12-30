@@ -83,6 +83,11 @@ export function ScanResultCard({ outcome }: { outcome: ScanOutcome }) {
           {outcome.holderName && (
             <p style={{ color: '#F5F5FF', fontSize: '16px', fontWeight: 700, margin: '4px 0 2px' }}>{outcome.holderName}</p>
           )}
+          {outcome.ticketType && (
+            <span data-testid="scan-result-ticket-type" style={{ display: 'inline-block', color: '#FFB830', fontSize: '11px', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', background: 'rgba(255,184,48,0.12)', border: '1px solid rgba(255,184,48,0.4)', borderRadius: '100px', padding: '4px 14px', margin: '6px 0' }}>
+              {outcome.ticketType}
+            </span>
+          )}
           {outcome.errorMsg && (
             <p style={{ color: '#C4C9E0', fontSize: '14px', lineHeight: 1.5, margin: '6px 0 0', maxWidth: '300px' }}>{outcome.errorMsg}</p>
           )}

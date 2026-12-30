@@ -70,7 +70,7 @@ describe('CheckinScannerScreen door safety', () => {
     await render(org, { id: EV, title: 'Gala', organizer_id: 'org-1' });
     await act(async () => { onDecode!(pass(EV)); });
     await flush();
-    expect(rpcMock).toHaveBeenCalledWith('verify_entry_pass', expect.objectContaining({ p_device_id: 'dev-test' }));
+    expect(rpcMock).toHaveBeenCalledWith('verify_entry_pass_at_event', expect.objectContaining({ p_event_id: EV, p_device_id: 'dev-test' }));
     expect(text()).toContain('57 / 200');
     expect(container.querySelector('[data-testid="scan-result-valid"]')?.getAttribute('role')).toBe('status');
   });

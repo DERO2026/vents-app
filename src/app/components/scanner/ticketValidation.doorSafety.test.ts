@@ -58,7 +58,7 @@ describe('QR-01: a ticket for another event is refused before anything is checke
     const r = await m.validateTicket(pass(EV_A), 'org-1', 'Event A', { expectedEventId: EV_A, deviceId: 'dev-1' });
     expect(r.status).toBe('valid');
     expect(r.ticketType).toBe('VIP');
-    expect(rpcMock).toHaveBeenCalledWith('verify_entry_pass', { p_ticket_id: pass(EV_A), p_actor_id: 'org-1', p_device_id: 'dev-1' });
+    expect(rpcMock).toHaveBeenCalledWith('verify_entry_pass_at_event', { p_event_id: EV_A, p_ticket_id: pass(EV_A), p_device_id: 'dev-1' });
   });
 
   it('QR: an unreadable pass is left to the server (which verifies the signature)', async () => {
@@ -88,7 +88,7 @@ describe('QR-01: a ticket for another event is refused before anything is checke
     rpcMock.mockResolvedValueOnce({ data: { ok: true, holder_name: 'Ada', event_title: 'Event A' }, error: null });
     const r = await m.validateManualCode('VT-CODE', 'org-1', 'Event A', { expectedEventId: EV_A, deviceId: 'dev-1' });
     expect(r.status).toBe('valid');
-    expect(rpcMock).toHaveBeenCalledWith('manual_check_in', { p_ticket_id: 'ticket-1', p_actor_id: 'org-1', p_device_id: 'dev-1' });
+    expect(rpcMock).toHaveBeenCalledWith('manual_check_in_at_event', { p_event_id: EV_A, p_ticket_id: 'ticket-1', p_device_id: 'dev-1' });
   });
 });
 
@@ -153,5 +153,45 @@ describe('QR-03/04: what the result shows', () => {
     const r = await m.validateTicket(pass(EV_A), 'org-1', 'Screen Title');
     expect(r.eventName).toBe('Real Event');
     expect(r.stats).toEqual({ total: 120, checkedIn: 41 });
+  });
+});
+
+describe('QR-09: the server is told the door\'s event when it can be (0273)', () => {
+  const missing = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+
+  it('before 0273 is applied: falls back to the existing call once, then stops asking', async () => {
+    rpcMock.mockResolvedValueOnce(missing);
+    rpcMock.mockResolvedValueOnce({ data: { ok: true, holder_name: 'Ada' }, error: null });
+    const r1 = await m.validateTicket(pass(EV_A), 'org-1', 'Event A', { expectedEventId: EV_A, deviceId: 'dev-1' });
+    expect(r1.status).toBe('valid');
+    expect(rpcMock.mock.calls.map((c) => c[0])).toEqual(['verify_entry_pass_at_event', 'verify_entry_pass']);
+    expect(rpcMock.mock.calls[1][1]).toEqual({ p_ticket_id: pass(EV_A), p_actor_id: 'org-1', p_device_id: 'dev-1' });
+    rpcMock.mockResolvedValueOnce({ data: { ok: true }, error: null });
+    await m.validateTicket(pass(EV_A).replace('sig', 'sig2'), 'org-1', 'Event A', { expectedEventId: EV_A });
+    expect(rpcMock.mock.calls[2][0]).toBe('verify_entry_pass');
+  });
+
+  it('a server refusal for another event shows WRONG EVENT', async () => {
+    rpcMock.mockResolvedValueOnce({ data: { ok: false, reason: 'other_event', message: 'This ticket is for a different event. It has not been checked in.' }, error: null });
+    ticketRead.mockResolvedValueOnce({ data: null, error: null }); // RLS hides it: only the server knows
+    const r = await m.validateManualCode('VT-CODE', 'org-1', 'Event A', { expectedEventId: EV_A });
+    expect(r.headline).toBe('WRONG EVENT');
+    expect(r.errorMsg).toContain('has not been checked in');
+  });
+
+  it('a duplicate now shows the ticket type and holder the server sends', async () => {
+    ticketRead.mockResolvedValueOnce({ data: { event_id: EV_A }, error: null });
+    rpcMock.mockResolvedValueOnce({ data: { ok: false, reason: 'already_scanned', ticket_type: 'VIP', holder_name: 'Ada', checked_in_at: new Date().toISOString(), scanner_id: 'x' }, error: null });
+    const r = await m.validateManualCode('VT-CODE', 'org-1', 'Event A', { expectedEventId: EV_A });
+    expect(r.status).toBe('already_scanned');
+    expect([r.ticketType, r.holderName]).toEqual(['VIP', 'Ada']);
+  });
+
+  it('a real error from the new function is not mistaken for "not deployed"', async () => {
+    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Not authorized to check in tickets for this event' } });
+    const r = await m.validateTicket(pass(EV_A), 'org-1', 'Event A', { expectedEventId: EV_A });
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(r.status).toBe('denied');
+    expect(r.errorMsg).toContain('Not authorized');
   });
 });
