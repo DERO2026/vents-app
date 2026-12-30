@@ -15,7 +15,9 @@ interface Earnings {
   onHoldKobo: number | null;
   nextRelease: { kobo: number; at: string } | null;
   owedKobo: number | null;
-  pendingPayoutKobo: number;
+  // Null when the withdrawal requests could not be read (WORK-02): '—',
+  // never ₦0 / "None requested".
+  pendingPayoutKobo: number | null;
   pendingPayoutSince: string | null;
   ventsWalletKobo: number | null;
   vcSpendable: number | null;
@@ -24,6 +26,9 @@ interface Earnings {
   // read-only Preview refuses them; 'error': a real read failure. Neither
   // shows a reward figure.
   rep: null | { state: 'live' | 'not_live' | 'error'; creditedKobo: number; payoutsEnabled: boolean; open: number };
+  // Neither the rewards summary nor the representative record could be
+  // read: whether the person is a representative is unknown (WORK-02).
+  repUnknown: boolean;
 }
 
 function shortDate(iso: string): string {
@@ -67,7 +72,8 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
         ]);
         if (cancelled) return;
         if ((wallet as any)?.error) throw (wallet as any).error;
-        const payoutRows: { amount_kobo: number; created_at: string }[] = (payouts as any)?.data ?? [];
+        const payoutsFailed = !!(payouts as any)?.error;
+        const payoutRows: { amount_kobo: number; created_at: string }[] = payoutsFailed ? [] : ((payouts as any)?.data ?? []);
         const vwRow = Array.isArray((vw as any)?.data) ? (vw as any).data[0] : (vw as any)?.data;
         const tierRow = Array.isArray((tier as any)?.data) ? (tier as any).data[0] : (tier as any)?.data;
         const repData = (rep as any)?.data;
@@ -83,7 +89,7 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
           nextRelease: nextHold ? { kobo: Number(nextHold.amount_kobo), at: nextHold.release_at! } : null,
           owedKobo: (owed as any)?.error ? null
             : ((owed as any)?.data ?? []).reduce((t: number, x: any) => t + Number(x.amount_kobo) - Number(x.recovered_kobo), 0),
-          pendingPayoutKobo: payoutRows.reduce((s, r) => s + (r.amount_kobo || 0), 0),
+          pendingPayoutKobo: payoutsFailed ? null : payoutRows.reduce((s, r) => s + (r.amount_kobo || 0), 0),
           pendingPayoutSince: payoutRows[0]?.created_at ?? null,
           ventsWalletKobo: typeof vwRow?.balance_kobo === 'number' ? vwRow.balance_kobo : null,
           vcSpendable: (vc as any)?.spendable ?? null,
@@ -98,6 +104,7 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
                 open: ['pending_organizer', 'pending_review', 'approved', 'funded'].reduce((t, st) => t + Number(life[st]?.count ?? 0), 0),
               }
             : null,
+          repUnknown: !repData?.representative && !!(rep as any)?.error && !isBackendUnavailable((rep as any).error) && !!(recruiter as any)?.error,
         });
       } catch (e: any) {
         if (!cancelled) setError(e?.message || 'Could not load your earnings.');
@@ -128,8 +135,9 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
             <Tile wide testId="earn-tile-owed" k="Owed from a refund" v={<PrivateAmount>{formatNaira(data.owedKobo)}</PrivateAmount>} s="Taken from your next earnings" />
           )}
           <Tile testId="earn-tile-pending" k="Pending payout"
-            v={data ? <PrivateAmount>{formatNaira(data.pendingPayoutKobo)}</PrivateAmount> : dash}
-            s={data?.pendingPayoutSince ? `Requested ${shortDate(data.pendingPayoutSince)}` : 'None requested'} />
+            v={data && data.pendingPayoutKobo !== null ? <PrivateAmount>{formatNaira(data.pendingPayoutKobo)}</PrivateAmount> : dash}
+            s={data && data.pendingPayoutKobo === null ? 'Could not load payouts'
+              : data?.pendingPayoutSince ? `Requested ${shortDate(data.pendingPayoutSince)}` : 'None requested'} />
           <Tile testId="earn-tile-vents-wallet" k="VENTS Wallet"
             v={data?.ventsWalletKobo != null ? <PrivateAmount>{formatNaira(data.ventsWalletKobo)}</PrivateAmount> : dash} s="Spendable, not withdrawable"
             onClick={() => onNavigate('customer-wallet')} />
@@ -150,6 +158,9 @@ export function VentsEarningsScreen({ currentUser, onBack, onNavigate }: {
                 s={rep.payoutsEnabled ? `${rep.open} reward${rep.open === 1 ? '' : 's'} in progress` : 'Payouts not open yet'}
                 onClick={() => onNavigate('representative-dashboard')} />
             )
+          ) : data?.repUnknown ? (
+            <Tile testId="earn-tile-rep" k="Representative" small v={dash} s="Could not load rewards"
+              onClick={() => onNavigate('representatives')} />
           ) : (
             <Tile testId="earn-tile-rep" k="Representative" small v="Not joined" s="₦50,000 per qualifying organizer"
               onClick={() => onNavigate('representatives')} />

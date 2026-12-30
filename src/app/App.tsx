@@ -418,6 +418,9 @@ export default function App() {
   // partnership the user is on and opens Invitations or My Team on that row.
   // nonce re-fires the focus if the same notification is tapped again.
   const [representativesFocus, setRepresentativesFocus] = useState<{ partnershipId: string; nonce: number } | null>(null);
+  // WORK-03: which Representative dashboard tab to open (a reward
+  // notification opens Rewards). The nonce remounts the dashboard on the tab.
+  const [repDashboardFocus, setRepDashboardFocus] = useState<{ tab: 'overview' | 'rewards'; nonce: number }>({ tab: 'overview', nonce: 0 });
   // The ticket a "Ticket refunded" notification's push_data.ticketId
   // points at -- routed to TicketRefundScreen, never MyTicketsScreen: a
   // refunded ticket's status is flipped to 'cancelled' the moment the
@@ -2623,6 +2626,35 @@ export default function App() {
       setScreen('representatives');
       return;
     }
+    if (data.rewardClaimId) {
+      // WORK-03: VENTS Earn reward notifications (0201) carry only
+      // { rewardClaimId }, which matched no branch, so tapping one did
+      // nothing. The organizer asked to confirm a referral goes to VENTS
+      // Work, where the confirmation is answered; the representative goes to
+      // their dashboard's Rewards tab. The claim is read through RLS (only
+      // its representative, its organizer or an admin can see it).
+      supabase
+        .from('representative_reward_claims' as any)
+        .select('representative_id, organizer_id')
+        .eq('id', data.rewardClaimId)
+        .maybeSingle()
+        .then(({ data: claim, error: claimError }: any) => {
+          if (claimError || !claim || !currentUser?.id) { openNotificationCentre(); return; }
+          if (claim.representative_id === currentUser.id) {
+            setRepDashboardFocus({ tab: 'rewards', nonce: Date.now() });
+            setScreenStack([]);
+            setScreen('representative-dashboard');
+            return;
+          }
+          if (claim.organizer_id === currentUser.id) {
+            setScreenStack([]);
+            setScreen('vents-work');
+            return;
+          }
+          openNotificationCentre();
+        });
+      return;
+    }
     if (data.type === 'representative_referral') {
       // "New organizer referred" (0209): push_data carries attributionId +
       // organizerId only -- no partnershipId/userId -- so it used to fall
@@ -2773,6 +2805,7 @@ export default function App() {
   // from Settings doesn't re-focus (and re-scroll to) an old invitation.
   useEffect(() => {
     if (screen !== 'representatives') setRepresentativesFocus(null);
+    if (screen !== 'representative-dashboard') setRepDashboardFocus((f) => (f.tab === 'overview' ? f : { tab: 'overview', nonce: f.nonce }));
   }, [screen]);
 
   const routeNotification = useCallback((data: Record<string, any>) => {
@@ -4120,7 +4153,7 @@ export default function App() {
             />
           )}
           {screen === 'representative-dashboard' && (
-            <RepresentativeDashboardScreen currentUser={currentUser} onBack={goBack} onNavigate={(target) => navigateTo(target as Screen)} />
+            <RepresentativeDashboardScreen key={repDashboardFocus.nonce} initialTab={repDashboardFocus.tab} currentUser={currentUser} onBack={goBack} onNavigate={(target) => navigateTo(target as Screen)} />
           )}
           {screen === 'vents-earnings' && (
             <VentsEarningsScreen currentUser={currentUser} onBack={goBack} onNavigate={(target) => navigateTo(target as Screen)} />

@@ -39,7 +39,8 @@ describe('notification router fallback', () => {
 
   it('every lookup that fails or finds nothing falls back instead of returning silently', () => {
     expect(router).not.toMatch(/if \((rowError|evtError|userError) \|\| ![a-zA-Z]+( \|\| evtData\.deleted_at)?\) return;/);
-    expect(router.match(/\{ openNotificationCentre\(\); return; \}/g)?.length).toBe(5);
+    // 5 lookups from N-10, plus the reward-claim lookup (WORK-03).
+    expect(router.match(/\{ openNotificationCentre\(\); return; \}/g)?.length).toBe(6);
     expect(router).toMatch(/setScreen\('provider-service-bookings'\);\n          \} else \{\n            openNotificationCentre\(\);/);
   });
 

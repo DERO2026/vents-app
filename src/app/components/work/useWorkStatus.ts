@@ -21,14 +21,17 @@ export interface WorkStatus {
   representative: 'none' | 'active' | 'suspended';
   representativeSince: string | null;
   vcSpendable: number | null;
+  /** Reads that failed (an error response or a rejected request). The role
+   * built from a failed read is unknown, not its neutral state. */
+  failed: { organizerRequest: boolean; providerRequest: boolean; providerProfile: boolean; representative: boolean };
   refresh: () => void;
 }
 
 // Role statuses for VENTS Work, read from the same tables Profile has
 // always read (organizer_requests, service_provider_requests,
 // service_providers, recruiters) -- each one RLS-scoped to the caller.
-// A failed read leaves that role at its neutral state rather than
-// guessing: the row still opens the real flow, which shows the truth.
+// A failed read is reported in `failed` (WORK-01): callers show that role
+// as unknown with a retry, never as "Start" / "Join".
 export function useWorkStatus(user: WorkUser | null | undefined): WorkStatus {
   const [state, setState] = useState<Omit<WorkStatus, 'refresh'>>({
     loading: true,
@@ -40,6 +43,7 @@ export function useWorkStatus(user: WorkUser | null | undefined): WorkStatus {
     representative: 'none',
     representativeSince: null,
     vcSpendable: null,
+    failed: { organizerRequest: false, providerRequest: false, providerProfile: false, representative: false },
   });
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
@@ -59,6 +63,7 @@ export function useWorkStatus(user: WorkUser | null | undefined): WorkStatus {
         settle(getVcBalance(user.id)),
       ]);
       if (cancelled) return;
+      const bad = (r: unknown) => r === null || !!(r as any)?.error;
       const orgRow = (org as any)?.data ?? null;
       const repRow = (rep as any)?.data ?? null;
       setState({
@@ -71,6 +76,7 @@ export function useWorkStatus(user: WorkUser | null | undefined): WorkStatus {
         representative: repRow ? (repRow.status === 'suspended' ? 'suspended' : 'active') : 'none',
         representativeSince: repRow?.created_at ?? null,
         vcSpendable: (vc as any)?.spendable ?? null,
+        failed: { organizerRequest: bad(org), providerRequest: bad(sp), providerProfile: bad(prof), representative: bad(rep) },
       });
     })();
     return () => { cancelled = true; };

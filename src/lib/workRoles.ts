@@ -14,6 +14,7 @@ export type RoleAction =
   | 'provider-setup'       // ServiceProviderSetupScreen (create / edit listing)
   | 'representative'       // Representatives dashboard (join or manage)
   | 'support'              // suspended: contact support
+  | 'recheck'              // the status read failed: read it again
   | 'none';                // nothing to open (staff without organizer capability)
 
 export interface RoleRow {
@@ -98,6 +99,19 @@ export function representativeRole(status: 'none' | 'active' | 'suspended'): Rol
     return { ...base, subtitle: 'Contact support', pill: { label: 'Paused', tone: 'wait' }, chip: { label: 'Representative · paused', tone: 'wait' }, action: 'support' };
   }
   return { ...base, subtitle: 'Bring organizers and providers to VENTS', pill: { label: 'Join', tone: 'off' }, chip: { label: 'Representative · join', tone: 'off' }, action: 'representative' };
+}
+
+/** A role whose status could not be read (WORK-01). Shown instead of a
+ * guessed "Start" / "Join", which offered a representative the join screen
+ * and a provider in review a second application. Tapping reads it again. */
+export function unknownRole(key: RoleRow['key'], title: string): RoleRow {
+  return {
+    key, title,
+    subtitle: "Couldn't check this role. Tap to try again.",
+    pill: { label: 'Check again', tone: 'wait' },
+    chip: { label: `${title} · unknown`, tone: 'wait' },
+    action: 'recheck',
+  };
 }
 
 export function toRequestStatus(s: string | null | undefined): RequestStatus {
@@ -198,4 +212,32 @@ export function eligibilityReasonText(reason: string): string {
 export function formatNaira(kobo: number | null | undefined): string {
   const n = Math.round((kobo ?? 0) / 100);
   return `₦${n.toLocaleString('en-NG')}`;
+}
+
+export interface WorkRolesInput {
+  isOrganizer: boolean;
+  isProvider: boolean;
+  isStaff: boolean;
+  isVerified: boolean;
+  organizerRequest: RequestStatus;
+  providerRequest: RequestStatus;
+  providerProfileStatus: string | null;
+  representative: 'none' | 'active' | 'suspended';
+  failed: { organizerRequest: boolean; providerRequest: boolean; providerProfile: boolean; representative: boolean };
+}
+
+/** The three role rows, shared by the VENTS Work hub and the Profile card.
+ * A row is unknown only when a read its state actually depends on failed:
+ * an organizer or staff account is decided by the account itself; a
+ * provider account needs its listing; anyone else needs their application. */
+export function workRoleRows(i: WorkRolesInput): { organizer: RoleRow; provider: RoleRow; representative: RoleRow } {
+  const organizer = !i.isOrganizer && !i.isStaff && i.failed.organizerRequest
+    ? unknownRole('organizer', 'Organizer')
+    : organizerRole({ isOrganizer: i.isOrganizer, isStaff: i.isStaff, isVerified: i.isVerified, request: i.organizerRequest });
+  const providerNeeds = i.failed.providerProfile || (!i.isProvider && !i.isStaff && i.failed.providerRequest);
+  const provider = providerNeeds
+    ? unknownRole('provider', 'Service Provider')
+    : providerRole({ isProvider: i.isProvider, isStaff: i.isStaff, request: i.providerRequest, profileStatus: i.providerProfileStatus });
+  const representative = i.failed.representative ? unknownRole('representative', 'Representative') : representativeRole(i.representative);
+  return { organizer, provider, representative };
 }

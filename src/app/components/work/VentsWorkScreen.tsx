@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import {
-  organizerRole, providerRole, representativeRole, formatNaira,
+  workRoleRows, formatNaira, isBackendUnavailable,
   type RoleAction, type RoleRow,
 } from '../../../lib/workRoles';
 import { CACVerificationScreen } from '../SettingsScreen';
@@ -37,6 +37,9 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
   const [withdrawableKobo, setWithdrawableKobo] = useState<number | null>(null);
   const [vcTier, setVcTier] = useState<string | null>(null);
   const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
+  // WORK-04: a failed read of pending referral confirmations used to show
+  // nothing, so an organizer could miss one. Now it says so, with a retry.
+  const [confirmationsFailed, setConfirmationsFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showOrgSheet, setShowOrgSheet] = useState(false);
@@ -59,6 +62,9 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
     const tierRow = Array.isArray((tier as any)?.data) ? (tier as any).data[0] : (tier as any)?.data;
     setVcTier(tierRow?.tier ?? null);
     const rows = (conf as any)?.data;
+    const confError = (conf as any)?.error;
+    // A database without the rewards functions (0201) has nothing to confirm.
+    setConfirmationsFailed(conf === null || (!!confError && !isBackendUnavailable(confError)));
     setConfirmations(Array.isArray(rows) ? rows.filter((r: Confirmation) => r.status === 'pending_organizer') : []);
   }, [currentUser?.id]);
 
@@ -69,10 +75,15 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
   const isStaff = currentUser.role === 'admin' || currentUser.role === 'sub-admin' || currentUser.id === ROOT_UID;
   const isVerified = currentUser.is_verified === true || currentUser.id === ROOT_UID;
   const isProviderActive = currentUser.is_service_provider === true && status.providerProfileStatus !== 'suspended';
+  const roles = workRoleRows({
+    isOrganizer: !!currentUser.isOrganizer, isProvider: currentUser.is_service_provider === true, isStaff, isVerified,
+    organizerRequest: status.organizerRequest, providerRequest: status.providerRequest,
+    providerProfileStatus: status.providerProfileStatus, representative: status.representative, failed: status.failed,
+  });
   const rows: { row: RoleRow; icon: { tone: 'p' | 'c'; glyph: string } }[] = [
-    { row: organizerRole({ isOrganizer: !!currentUser.isOrganizer, isStaff, isVerified, request: status.organizerRequest }), icon: { tone: 'p', glyph: '★' } },
-    { row: providerRole({ isProvider: currentUser.is_service_provider === true, isStaff, request: status.providerRequest, profileStatus: status.providerProfileStatus }), icon: { tone: 'c', glyph: '✦' } },
-    { row: representativeRole(status.representative), icon: { tone: 'p', glyph: '⇄' } },
+    { row: roles.organizer, icon: { tone: 'p', glyph: '★' } },
+    { row: roles.provider, icon: { tone: 'c', glyph: '✦' } },
+    { row: roles.representative, icon: { tone: 'p', glyph: '⇄' } },
   ];
 
   const open = (action: RoleAction) => {
@@ -86,6 +97,7 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
       // the existing join / invitations screen.
       case 'representative': onNavigate(status.representative === 'active' ? 'representative-dashboard' : 'representatives'); break;
       case 'support': onNavigate('help-support'); break;
+      case 'recheck': status.refresh(); break;
       case 'none': break;
     }
   };
@@ -146,6 +158,13 @@ export function VentsWorkScreen({ currentUser, onBack, onNavigate, onOpenCreator
               {actionError && <ErrorNote>{actionError}</ErrorNote>}
             </MCard>
           </>
+        )}
+
+        {confirmationsFailed && confirmations.length === 0 && (
+          <MCard testId="work-confirmations-error">
+            <ErrorNote>Couldn't check for referrals waiting for your reply.</ErrorNote>
+            <WorkButton ghost testId="work-confirmations-retry" onClick={() => { void loadMoney(); }}>Try again</WorkButton>
+          </MCard>
         )}
 
         {/* The organizer side of a representative referral: who invited
