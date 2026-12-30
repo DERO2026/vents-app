@@ -12,28 +12,28 @@ Recovery labels: RECOVERED (ID and description confirmed) · RECONSTRUCTED (rebu
 
 ## Dashboard
 
-Identified tasks: **82**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **72–97**, restored only from owner copies.
+Identified tasks: **93**. Original tracker: 154 tasks (later reported as 179). Not yet re-identified: **61–86**, restored only from owner copies.
 
 | Status | Count |
 |---|---|
 | NOT STARTED | 2 |
 | IN PROGRESS | 0 |
 | IMPLEMENTED — NOT TESTED | 0 |
-| TESTED — NOT VERIFIED | 25 |
-| OWNER APPROVAL REQUIRED | 21 |
-| BLOCKED | 14 |
+| TESTED — NOT VERIFIED | 30 |
+| OWNER APPROVAL REQUIRED | 23 |
+| BLOCKED | 16 |
 | VERIFIED COMPLETE | 0 |
-| NEEDS VERIFICATION | 20 |
-| **Total** | **82** |
+| NEEDS VERIFICATION | 22 |
+| **Total** | **93** |
 
 | Recovery label | Count |
 |---|---|
-| RECOVERED | 20 |
-| RECONSTRUCTED | 42 |
+| RECOVERED | 25 |
+| RECONSTRUCTED | 48 |
 | LOST | 20 |
 | NEEDS VERIFICATION | 0 |
 | VERIFIED COMPLETE | 0 |
-| **Total** | **82** |
+| **Total** | **93** |
 
 ## Release scope (all workstreams preserved)
 
@@ -132,6 +132,17 @@ Identified tasks: **82**. Original tracker: 154 tasks (later reported as 179). N
 | NTF-P1 | W2 Messaging | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | OWNER APPROVAL REQUIRED | private record | Coordinator | See owner |  |
 | NTF-P2 | W2 Notifications | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | OWNER APPROVAL REQUIRED | private record | Coordinator | See owner |  |
 | NTF-P3 | W2 Notifications | Security / financial-integrity item. Details are held in the owner's private record and are not published. | RECONSTRUCTED | TESTED — NOT VERIFIED | private record | Coordinator | See owner |  |
+| WORK-SCOPE | W2 VENTS Work | Original 1.4.0 VENTS Work task IDs lost; scope recovered from the 2026-10-29 VENTS Work Plan (owner artifact), docs/vents-work-earn.md, LAUNCH_CHECKLIST §11, LAUNCH_READINESS EARN-1/EARN-2, repair-tracker L1/L8 | RECONSTRUCTED | NEEDS VERIFICATION | sources listed; no requirement invented | Coordinator | Owner confirms recovered scope |  |
+| EARN-2 | W2 VENTS Work | Hub, role rows, VENTS Earn, Representative dashboard, Creator Studio routing (plan PRs 1–3) | RECOVERED | NEEDS VERIFICATION | merged before 1.4.0 (PR #82 and later on main); render suites pass | Coordinator | Device/browser acceptance at 360/390/430 | Acceptance criteria from the 2026-10-29 plan |
+| EARN-1 | W2 VENTS Work | Representative reward live: apply 0201 + 0202, record legacy 10% reconciliation, enable reward credit (all dual control) | RECOVERED | OWNER APPROVAL REQUIRED | local suites re-run 2026-12-30: rewards 244/244, payout gate 27/27, integrity 158/158, referral 75/75, VENTS Earn pass, earnings policy 169/169 | Coordinator | Production migrations and dual-control settings |  |
+| L1 | W2 VENTS Work | Standalone Representative Rewards screen unreachable | RECOVERED | OWNER APPROVAL REQUIRED | audit: superseded by the dashboard's Rewards and Expenses tabs; reward notifications now open the dashboard Rewards tab (WORK-03) | Coordinator | Decide: delete the duplicate screen or keep |  |
+| L8 | W2 VENTS Work | Work Opportunities placeholder | RECOVERED | BLOCKED | shown as non-interactive 'Coming soon', no listings | Coordinator | Product spec (who posts, who is paid, moderation) |  |
+| WORK-DEF | W2 VENTS Work | VENTS Unlock, VENTS Split, VENTS Circle | RECOVERED | BLOCKED | no definition anywhere (docs/vents-work-earn.md) | Coordinator | Owner definitions | Nothing built |
+| WORK-01 | W2 VENTS Work | Failed role-status read shown as unknown ('Check again', re-reads), not 'Join'/'Start'; hub and Profile card share one builder | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; tests fail on main | Coordinator | PR review; device check |  |
+| WORK-02 | W2 VENTS Work | VENTS Earn: pending payout and representative tile show '—' with a reason on read failure, not ₦0 / 'Not joined' | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; 2 tests fail on main | Coordinator | PR review |  |
+| WORK-03 | W2 VENTS Work | Reward notifications (rewardClaimId) route: organizer to VENTS Work, representative to dashboard Rewards tab | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; 3 tests fail on main | Coordinator | Device test with 0201 applied | Stacked on notifications branch |
+| WORK-04 | W2 VENTS Work | Failed read of referrals awaiting the organizer's reply is reported with a retry | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ d5fda8f; fails on main | Coordinator | PR review |  |
+| WORK-05 | W2 VENTS Work | 'Become an Organizer' from VENTS Work updates the account immediately (row, shortcuts, Creator Studio) | RECONSTRUCTED | TESTED — NOT VERIFIED | claude/t2-p46-vents-work @ f7d4c67; fails on main | Coordinator | PR review |  |
 | UNIDENTIFIED | — | Tasks of the original 154 / later 179 whose IDs and descriptions left no surviving trace (Wave 1 Finance/Event/Checkout, Wave 2 Notifications/VENTS Work/QR, Wave 3 UX/Performance/Native Mobile) | LOST | NEEDS VERIFICATION | none | — | — | Count = claimed total minus identified rows; see dashboard |
 
 ## Recently merged items (1.4.0 membership to be confirmed)
@@ -158,6 +169,7 @@ Identified tasks: **82**. Original tracker: 154 tasks (later reported as 179). N
 | `claude/t2-a11y-dialogs-screens` | `6bb9625` | A11Y-010 (9 screen-local dialogs) | pushed, not merged |
 | `claude/t2-def014-deletion-guard` | `18bd12a` | DEF-014 (0261, local) | pushed, not merged |
 | `claude/t2-p45-notification-delivery` | `c75d34e` | N-01..N-10 (0268/0269/0270, local) | pushed, not merged |
+| `claude/t2-p46-vents-work` | `50cba8b` | WORK-01..WORK-05 (stacked on notifications branch) | pushed, not merged |
 
 ## Working rules
 
