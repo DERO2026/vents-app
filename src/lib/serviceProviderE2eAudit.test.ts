@@ -66,6 +66,10 @@ describe('Admin/Sub-Admin Services access: bypasses capability gate, RLS-protect
 
   it('the hub passes staff status (admin, sub-admin, root) into the provider row', () => {
     const hub = readFileSync(join(__dirname, '..', 'app', 'components', 'work', 'VentsWorkScreen.tsx'), 'utf8');
-    expect(hub).toMatch(/providerRole\(\{ isProvider: currentUser\.is_service_provider === true, isStaff,/);
+    // WORK-01: the hub builds its rows with workRoleRows, which forwards
+    // isStaff to providerRole.
+    expect(hub).toMatch(/workRoleRows\(\{\s*isOrganizer: !!currentUser\.isOrganizer, isProvider: currentUser\.is_service_provider === true, isStaff,/);
+    const roles = readFileSync(join(__dirname, 'workRoles.ts'), 'utf8');
+    expect(roles).toMatch(/providerRole\(\{ isProvider: i\.isProvider, isStaff: i\.isStaff,/);
   });
 });
